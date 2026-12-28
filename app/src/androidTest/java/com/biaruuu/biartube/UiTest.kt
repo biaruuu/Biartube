@@ -35,13 +35,16 @@ class UiTest {
             if (condition()) return
             Thread.sleep(200)
         }
+        sh("screencap -p /sdcard/fail-${System.currentTimeMillis()}.png")
         throw AssertionError("Timed out waiting for $what")
     }
 
     private fun swipe(from: Int, to: Int) {
         val x = device.displayWidth / 2
-        device.swipe(x, device.displayHeight * from / 10, x, device.displayHeight * to / 10, 40)
+        device.swipe(x, device.displayHeight * from / 10, x, device.displayHeight * to / 10, 100)
         device.waitForIdle(1000)
+        // A tap during a fling only stops the scroll, so let it finish.
+        Thread.sleep(700)
     }
 
     /** Finds a control, scrolling the page to it if needed. */

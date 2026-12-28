@@ -13,6 +13,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.provider.Settings
 import android.provider.Telephony
+import android.util.Log
 import android.telecom.TelecomManager
 import android.view.Display
 import android.view.accessibility.AccessibilityManager
@@ -300,7 +301,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(busy = true) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                _messages.value = block() ?: success
+                val message = block() ?: success
+                Log.i("BiartubeShizuku", "result: $message")
+                _messages.value = message
                 load()
             } catch (e: Exception) {
                 _messages.value = e.message ?: "Something went wrong"
