@@ -80,8 +80,11 @@ class ShizukuTest {
             assertTrue("unfrozen", !suspended())
             log("freeze: ok")
 
-            val top = ShizukuShell.run("top", "-b", "-n", "1", "-q", "-m", "15", "-o", "PID,%CPU,RES,NAME")
-            assertTrue("process list: ${top.out}", Native.processes(top.out).isNotEmpty())
+            val top = ShizukuShell.run("top", "-b", "-n", "1", "-q", "-s", "2", "-m", "15", "-o", "PID,%CPU,RES,NAME")
+            val rows = Native.processes(top.out).lines()
+            val usage = rows.map { it.split('\t')[1].toFloat() }
+            assertEquals("sorted by CPU: ${top.out}", usage.sortedDescending(), usage)
+            log("busiest: ${rows.take(3)}")
             val first = ShizukuShell.run("cat", "/proc/stat").out
             Thread.sleep(500)
             assertTrue(Native.cpuLoad(first, ShizukuShell.run("cat", "/proc/stat").out) >= 0f)

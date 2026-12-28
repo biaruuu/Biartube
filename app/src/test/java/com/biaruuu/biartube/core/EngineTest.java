@@ -16,6 +16,7 @@ public class EngineTest {
     static final class FakePhone implements Runner {
         final Map<String, String> settings = new HashMap<>();
         boolean readOnly;
+        boolean uninstalled;
 
         @Override
         public Result run(String... a) {
@@ -28,6 +29,7 @@ public class EngineTest {
                 return new Result(0, "");
             }
             if (a[0].equals("pm")) {
+                if (uninstalled) return new Result(1, "");
                 return new Result(0, "Package " + a[4] + " new suspended state: " + a[1].equals("suspend"));
             }
             return new Result(0, "");
@@ -86,6 +88,14 @@ public class EngineTest {
         assertNull(engine.enable(tweak("thermal")));
         assertNull(engine.resetAll());
         assertFalse(engine.isFrozen("com.example.app"));
+        assertTrue(store.map.isEmpty());
+    }
+
+    @Test
+    public void resetForgetsUninstalledApps() {
+        engine.freeze("com.example.app");
+        phone.uninstalled = true;
+        assertNull(engine.resetAll());
         assertTrue(store.map.isEmpty());
     }
 

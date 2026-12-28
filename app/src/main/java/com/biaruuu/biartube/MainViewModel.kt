@@ -114,7 +114,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val after = ShizukuShell.run("cat", "/proc/stat")
             cpu = Native.cpuLoad(before.out, after.out)
             if (includeProcesses) {
-                val top = ShizukuShell.run("top", "-b", "-n", "1", "-q", "-m", "15", "-o", "PID,%CPU,RES,NAME")
+                val top = ShizukuShell.run("top", "-b", "-n", "1", "-q", "-s", "2", "-m", "15", "-o", "PID,%CPU,RES,NAME")
                 processes = Native.processes(top.out).lines().mapNotNull {
                     val p = it.split('\t')
                     if (p.size == 4) Proc(p[0], p[1], p[2], p[3]) else null

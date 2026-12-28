@@ -139,7 +139,11 @@ public final class Engine {
         }
         Runner.Result r = runner.run("pm", "unsuspend", "--user", "0", pkg);
         if (!r.ok() || !r.out.contains("new suspended state: false")) {
-            return failure(r);
+            // An app that was uninstalled meanwhile has nothing left to undo.
+            Runner.Result path = runner.run("pm", "path", pkg);
+            if (path.code != 1 || !path.out.isEmpty()) {
+                return failure(r);
+            }
         }
         store.remove(FROZEN + pkg);
         return null;
