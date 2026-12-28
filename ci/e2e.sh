@@ -20,6 +20,7 @@ fi
 
 adb install app/build/outputs/apk/release/app-release.apk
 adb install app/build/outputs/apk/debug/app-debug.apk
+adb install app/build/outputs/apk/extra/app-extra.apk
 adb install app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
 adb shell am instrument -w "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/instrument.txt"
 grep -q '^OK (' "$OUT/instrument.txt"

@@ -10,10 +10,13 @@ import android.hardware.display.DisplayManager
 import android.os.BatteryManager
 import android.os.Build
 import android.provider.Settings
+import android.provider.Telephony
+import android.telecom.TelecomManager
 import android.view.Display
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.biaruuu.biartube.core.Engine
+import com.biaruuu.biartube.core.Games
 import com.biaruuu.biartube.core.Store
 import com.biaruuu.biartube.core.Tweak
 import java.io.File
@@ -62,6 +65,9 @@ data class UiState(
     val tweaksOn: Set<String> = emptySet(),
     val busy: Boolean = false,
     val resolution: Int = 100,
+    /** Apps ticked for freezing. Never contains a game. */
+    val selected: Set<String> = emptySet(),
+    val inSession: Boolean = false,
     val theme: String = "system",
 )
 
@@ -70,6 +76,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val engine = Engine(ShizukuShell, PrefsStore(app))
 
     val tweaks: List<Tweak> = Tweak.all(maxRefreshRate())
+
+    /** Low-risk tweaks that Boost & Play switches on. Heat-related ones are left alone. */
+    private val playTweaks = tweaks.filter { it.id in setOf("blur", "anim", "refresh", "headsup", "ping") }
 
     private val _state = MutableStateFlow(UiState(theme = prefs.getString("theme", "system")!!))
     val state = _state.asStateFlow()
@@ -147,22 +156,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val pm = app.packageManager
         val added = prefs.getStringSet("games", emptySet())!!
-        val hidden = setOfNotNull(
-            app.packageName,
-            "moe.shizuku.privileged.api",
-            // Freezing the launcher or keyboard would lock the user out.
-            pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
-                ?.activityInfo?.packageName,
-            Settings.Secure.getString(app.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-                ?.substringBefore('/'),
-        )
+        val hidden = protectedPackages()
         val apps = pm.getInstalledApplications(0)
             .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 && it.packageName !in hidden }
             .map {
+                @Suppress("DEPRECATION")
+                val systemSaysGame = it.category == ApplicationInfo.CATEGORY_GAME ||
+                    it.flags and ApplicationInfo.FLAG_IS_GAME != 0
                 AppItem(
                     it.packageName,
                     pm.getApplicationLabel(it).toString(),
-                    it.category == ApplicationInfo.CATEGORY_GAME || it.packageName in added,
+                    Games.isGame(it.packageName, systemSaysGame, added),
                     engine.isFrozen(it.packageName),
                     engine.isBoostedGame(it.packageName),
                 )
@@ -171,7 +175,73 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val on = if (ShizukuShell.link.value == Link.READY) {
             tweaks.filter { engine.isOn(it) }.map { it.id }.toSet()
         } else emptySet()
-        _state.update { it.copy(apps = apps, tweaksOn = on, resolution = engine.resolutionPercent()) }
+        val freezable = apps.filter { !it.isGame }.map { it.packageName }.toSet()
+        _state.update {
+            it.copy(
+                apps = apps, tweaksOn = on, resolution = engine.resolutionPercent(),
+                selected = selection() intersect freezable, inSession = engine.inSession(),
+            )
+        }
+    }
+
+    /** Apps whose freezing could lock the user out or break calls, texts or typing. */
+    private fun protectedPackages(): Set<String> {
+        val app = getApplication<Application>()
+        val secure = { key: String ->
+            Settings.Secure.getString(app.contentResolver, key).orEmpty()
+                .split(':').map { it.substringBefore('/') }.filter { it.isNotEmpty() }
+        }
+        return buildSet {
+            add(app.packageName)
+            add("moe.shizuku.privileged.api")
+            app.packageManager
+                .resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+                ?.activityInfo?.packageName?.let(::add)
+            addAll(secure(Settings.Secure.DEFAULT_INPUT_METHOD))
+            addAll(secure(Settings.Secure.ENABLED_INPUT_METHODS))
+            addAll(secure(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES))
+            app.getSystemService(TelecomManager::class.java)?.defaultDialerPackage?.let(::add)
+            Telephony.Sms.getDefaultSmsPackage(app)?.let(::add)
+        }
+    }
+
+    private fun selection(): Set<String> = prefs.getStringSet("selected", emptySet())!!.toSet()
+
+    private fun saveSelection(selected: Set<String>) {
+        prefs.edit().putStringSet("selected", selected).apply()
+        _state.update { it.copy(selected = selected) }
+    }
+
+    fun toggleSelected(pkg: String) {
+        val now = _state.value.selected
+        saveSelection(if (pkg in now) now - pkg else now + pkg)
+    }
+
+    fun selectAll() = saveSelection(_state.value.apps.filter { !it.isGame }.map { it.packageName }.toSet())
+
+    fun clearSelection() = saveSelection(emptySet())
+
+    fun freezeSelected(): Unit {
+        val targets = _state.value.selected
+        action("Frozen: ${targets.size}") { engine.freezeAll(targets) }
+    }
+
+    fun restoreAll() = action("Phone restored") { engine.endSession(playTweaks) }
+
+    /** Freezes the ticked apps, closes background apps, applies play tweaks, opens the game. */
+    fun boostAndPlay(game: AppItem) {
+        val targets = _state.value.selected - game.packageName
+        action("Boosted. Come back and tap Restore when you finish.") {
+            val problems = mutableListOf<String>()
+            if (game.frozen) engine.unfreeze(game.packageName)?.let(problems::add)
+            engine.freezeAll(targets)?.let(problems::add)
+            shell("am", "kill-all")?.let(problems::add)
+            engine.startSession(playTweaks)?.let(problems::add)
+            // Many games do not support Game Mode, which is not worth reporting.
+            if (Build.VERSION.SDK_INT >= 31) engine.gameMode(game.packageName, true)
+            launchGame(game.packageName)
+            problems.joinToString("\n").ifEmpty { null }
+        }
     }
 
     /** Command tweaks and game modes do not all survive a reboot, so forget command flags. */
@@ -240,6 +310,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val games = prefs.getStringSet("games", emptySet())!!.toMutableSet()
         if (isGame) games.add(pkg) else games.remove(pkg)
         prefs.edit().putStringSet("games", games).apply()
+        if (isGame) {
+            saveSelection(_state.value.selected - pkg)
+            // A game must not stay frozen.
+            if (engine.isFrozen(pkg)) action("Unfrozen") { engine.unfreeze(pkg) }
+        }
         reload()
     }
 

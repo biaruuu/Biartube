@@ -1,3 +1,8 @@
+**1.0.2**
+- Boost & Play: freeze ticked apps, apply play tweaks and open the game in one tap, then Restore
+- Select all, Freeze selected and Restore all; games are never frozen
+- Keyboards, launcher, dialer, SMS and accessibility apps are protected from freezing
+
 **1.0.1**
 - Fixes the app staying on "Connecting to Shizuku" when the helper service does not start
 - Sorts busiest processes by CPU use

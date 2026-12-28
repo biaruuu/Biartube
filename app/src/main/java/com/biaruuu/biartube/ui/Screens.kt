@@ -8,6 +8,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -177,14 +180,31 @@ fun HomeScreen(vm: MainViewModel, state: UiState, link: Link) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GamesScreen(vm: MainViewModel, state: UiState, link: Link) {
     var query by rememberSaveable { mutableStateOf("") }
     val games = state.apps.filter { it.isGame }
-    val others = state.apps.filter { !it.isGame && it.label.contains(query, ignoreCase = true) }
+    val others = state.apps.filter { !it.isGame }
+    val shown = others.filter { it.label.contains(query, ignoreCase = true) }
+    val frozen = others.count { it.frozen }
     val ready = link == Link.READY && !state.busy
     Page {
         item { SetupCard(link) }
+        if (state.inSession) {
+            item {
+                Panel {
+                    Title("Boost is active")
+                    Muted("Unfreezes your apps and puts back what Boost & Play changed.")
+                    PrimaryButton("Restore phone", Modifier.fillMaxWidth().testTag("restore"), ready) { vm.restoreAll() }
+                }
+            }
+        }
+        item { SectionLabel("Your games (never frozen)") }
+        if (games.isEmpty()) {
+            item { Panel { Muted("No games detected. Use \"Add as game\" on an app below.") } }
+        }
+        items(games, key = { "game:" + it.packageName }) { app -> GameCard(vm, app, state.selected.size, ready) }
         item {
             Panel {
                 Title("Render resolution")
@@ -198,23 +218,34 @@ fun GamesScreen(vm: MainViewModel, state: UiState, link: Link) {
                 }
             }
         }
-        item { SectionLabel("Your games") }
-        if (games.isEmpty()) {
-            item { Panel { Muted("No games detected. Use \"Add as game\" on an app below.") } }
-        }
-        items(games, key = { "game:" + it.packageName }) { app -> GameCard(vm, app, ready) }
         item {
-            SectionLabel("Apps")
-            Muted("Freeze apps so they cannot run while you play. Unfreeze them afterwards.")
+            SectionLabel("Freeze apps")
+            Muted("Frozen apps cannot run, so they send no messages or alarms until restored. Untick any you still need.")
+            Spacer(Modifier.height(8.dp))
+            Panel {
+                Text("${state.selected.size} of ${others.size} selected  ·  $frozen frozen", fontWeight = FontWeight.Medium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GhostButton("Select all", Modifier.testTag("selectall")) { vm.selectAll() }
+                    GhostButton("Clear", Modifier.testTag("clearsel"), state.selected.isNotEmpty()) { vm.clearSelection() }
+                    PrimaryButton("Freeze selected", Modifier.testTag("freezeselected"), ready && state.selected.isNotEmpty()) { vm.freezeSelected() }
+                    GhostButton("Restore all", Modifier.testTag("restoreall"), ready && state.inSession) { vm.restoreAll() }
+                }
+            }
             OutlinedTextField(
                 query, { query = it }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("search"),
                 placeholder = { Text("Search apps") }, singleLine = true,
             )
         }
-        items(others, key = { it.packageName }) { app ->
+        items(shown, key = { it.packageName }) { app ->
             Panel {
-                AppName(app)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        app.packageName in state.selected, { vm.toggleSelected(app.packageName) },
+                        Modifier.testTag("select:" + app.packageName),
+                    )
+                    Column(Modifier.weight(1f)) { AppName(app) }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GhostButton(if (app.frozen) "Unfreeze" else "Freeze", Modifier.testTag("freeze:" + app.packageName), ready) { vm.setFrozen(app, !app.frozen) }
                     GhostButton("Add as game", Modifier.testTag("add:" + app.packageName)) { vm.setGame(app.packageName, true) }
                 }
@@ -243,10 +274,13 @@ private fun AppName(app: AppItem) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GameCard(vm: MainViewModel, app: AppItem, ready: Boolean) {
+private fun GameCard(vm: MainViewModel, app: AppItem, selected: Int, ready: Boolean) {
     Panel {
         AppName(app)
+        Muted("Boost & Play freezes your $selected ticked apps, closes background apps, hides pop-ups, steadies the network, lightens animations, then opens the game.")
+        PrimaryButton("Boost & Play", Modifier.fillMaxWidth().testTag("boostplay:" + app.packageName), ready) { vm.boostAndPlay(app) }
         if (Build.VERSION.SDK_INT >= 31) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -257,10 +291,9 @@ private fun GameCard(vm: MainViewModel, app: AppItem, ready: Boolean) {
                 Toggle(app.boosted, ready, Modifier.testTag("mode:" + app.packageName)) { vm.setGameBoost(app, it) }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton("Launch", Modifier.testTag("launch:" + app.packageName), !app.frozen) { vm.launchGame(app.packageName) }
-            GhostButton(if (app.frozen) "Unfreeze" else "Freeze", Modifier.testTag("freeze:" + app.packageName), ready) { vm.setFrozen(app, !app.frozen) }
-            if (!app.frozen) GhostButton("Remove", Modifier.testTag("remove:" + app.packageName)) { vm.setGame(app.packageName, false) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GhostButton("Just launch", Modifier.testTag("launch:" + app.packageName), !app.frozen) { vm.launchGame(app.packageName) }
+            GhostButton("Remove", Modifier.testTag("remove:" + app.packageName)) { vm.setGame(app.packageName, false) }
         }
     }
 }

@@ -57,7 +57,7 @@ jobs:
       - name: Unit tests and APKs
         run: |
           set -o pipefail
-          ./gradlew --no-daemon testReleaseUnitTest assembleDebug assembleRelease assembleReleaseAndroidTest 2>&1 | tee ci-out/gradle.txt
+          ./gradlew --no-daemon testReleaseUnitTest assembleDebug assembleExtra assembleRelease assembleReleaseAndroidTest 2>&1 | tee ci-out/gradle.txt
           cp app/build/outputs/apk/release/app-release.apk ci-out/Biartube.apk
 
       - name: Enable KVM
@@ -78,7 +78,7 @@ jobs:
       - name: Publish release
         if: github.event_name == 'workflow_dispatch'
         run: |
-          VERSION=v1.0.1
+          VERSION=v1.0.2
           if gh release view "$VERSION" >/dev/null 2>&1; then
             echo "$VERSION already released"; exit 0
           fi

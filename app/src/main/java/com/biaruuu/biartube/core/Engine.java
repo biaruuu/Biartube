@@ -17,6 +17,7 @@ public final class Engine {
     private static final String FROZEN = "frozen|";
     private static final String GAME = "game|";
     private static final String DISPLAY = "display|";
+    private static final String SESSION = "session|";
     private static final Pattern SIZE = Pattern.compile("(Physical|Override) size: (\\d+)x(\\d+)");
     private static final Pattern DENSITY = Pattern.compile("(Physical|Override) density: (\\d+)");
 
@@ -94,6 +95,7 @@ public final class Engine {
                 return failure(r);
             }
             store.remove(COMMAND + t.id);
+            store.remove(SESSION + t.id);
             return null;
         }
         String error = null;
@@ -107,6 +109,9 @@ public final class Engine {
             } else {
                 error = failure(r);
             }
+        }
+        if (error == null) {
+            store.remove(SESSION + t.id);
         }
         return error;
     }
@@ -150,6 +155,87 @@ public final class Engine {
         }
         store.remove(FROZEN + pkg);
         return null;
+    }
+
+    /** Packages currently frozen by this app. */
+    public List<String> frozen() {
+        List<String> list = new ArrayList<>();
+        for (String key : store.keys()) {
+            if (key.startsWith(FROZEN)) {
+                list.add(key.substring(FROZEN.length()));
+            }
+        }
+        return list;
+    }
+
+    /** Freezes each app, carrying on past failures. */
+    public String freezeAll(java.util.Collection<String> packages) {
+        List<String> failed = new ArrayList<>();
+        for (String pkg : packages) {
+            if (!isFrozen(pkg) && freeze(pkg) != null) {
+                failed.add(pkg);
+            }
+        }
+        return failed.isEmpty() ? null : "Could not freeze: " + String.join(", ", failed);
+    }
+
+    public String unfreezeAll() {
+        List<String> failed = new ArrayList<>();
+        for (String pkg : frozen()) {
+            if (unfreeze(pkg) != null) {
+                failed.add(pkg);
+            }
+        }
+        return failed.isEmpty() ? null : "Could not unfreeze: " + String.join(", ", failed);
+    }
+
+    /** True while there is something for {@link #endSession} to put back. */
+    public boolean inSession() {
+        for (String key : store.keys()) {
+            if (key.startsWith(SESSION) || key.startsWith(FROZEN)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Turns tweaks on for playing, remembering only those that were off before. */
+    public String startSession(List<Tweak> tweaks) {
+        List<String> failed = new ArrayList<>();
+        for (Tweak t : tweaks) {
+            if (isOn(t)) {
+                continue;
+            }
+            if (enable(t) == null) {
+                store.put(SESSION + t.id, "1");
+            } else {
+                failed.add(t.title);
+            }
+        }
+        return failed.isEmpty() ? null : "Not supported here: " + String.join(", ", failed);
+    }
+
+    /** Undoes the session and unfreezes apps. Tweaks the user turned on stay on. */
+    public String endSession(List<Tweak> tweaks) {
+        List<String> errors = new ArrayList<>();
+        for (Tweak t : tweaks) {
+            if (store.get(SESSION + t.id) != null) {
+                String error = disable(t);
+                if (error != null) {
+                    errors.add(error);
+                }
+            }
+        }
+        String error = unfreezeAll();
+        if (error != null) {
+            errors.add(error);
+        }
+        for (String key : new ArrayList<>(store.keys())) {
+            if (key.startsWith(GAME)) {
+                gameMode(key.substring(GAME.length()), false);
+            }
+        }
+        return errors.isEmpty() ? null : String.join("\n", errors);
     }
 
     /** Sets Android Game Mode (Android 12+) for one game. */
@@ -263,6 +349,8 @@ public final class Engine {
                 }
             } else if (key.startsWith(FROZEN)) {
                 error = unfreeze(key.substring(FROZEN.length()));
+            } else if (key.startsWith(SESSION)) {
+                store.remove(key);
             } else if (key.startsWith(GAME)) {
                 error = gameMode(key.substring(GAME.length()), false);
             }

@@ -10,6 +10,7 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import com.biaruuu.biartube.core.Tweak
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,6 +25,7 @@ class UiTest {
     private val device = UiDevice.getInstance(instrumentation)
     private val app = instrumentation.targetContext.packageName
     private val dummy = "$app.dummy"
+    private val extra = "$app.extra"
 
     private fun log(line: String) = android.util.Log.i("BiartubeE2E", line)
     private fun sh(command: String) = device.executeShellCommand(command).trim()
@@ -85,7 +87,7 @@ class UiTest {
         assertNotNull("Ready", device.wait(Until.findObject(By.text("● Ready")), 30_000))
     }
 
-    private fun suspended() = sh("dumpsys package $dummy").contains("suspended=true")
+    private fun suspended(pkg: String = dummy) = sh("dumpsys package $pkg").contains("suspended=true")
 
     private fun values(tweak: Tweak) =
         tweak.settings.map { sh("settings get ${it.namespace} ${it.key}") }
@@ -139,29 +141,58 @@ class UiTest {
         waitFor("native resolution") { !sh("wm size").contains("Override") && !sh("wm density").contains("Override") }
         log("ui resolution: ok")
 
+        // Single app.
         tap("freeze:$dummy")
         waitFor("freeze") { suspended() }
         settle()
         tap("freeze:$dummy")
         waitFor("unfreeze") { !suspended() }
         settle()
+
+        // Select all, untick the test harness so it is not stopped, freeze, restore.
+        tap("selectall")
+        tap("select:$app.test")
+        tap("freezeselected")
+        waitFor("freeze selected") { suspended(dummy) && suspended(extra) }
+        settle()
+        tap("restoreall")
+        waitFor("restore all") { !suspended(dummy) && !suspended(extra) }
+        settle()
+        log("ui select all, freeze, restore: ok")
+
+        // A game is never frozen, even by Select all.
         tap("add:$dummy")
-        tap("mode:$dummy")
-        val reply = device.wait(Until.findObject(By.textStartsWith("Game")), 10_000)?.text
-        log("ui game mode reply: $reply")
-        tap("launch:$dummy")
-        assertNotNull("game opened", device.wait(Until.hasObject(By.pkg(dummy)), 15_000))
+        tap("selectall")
+        tap("select:$app.test")
+        val popups = sh("settings get global heads_up_notifications_enabled")
+        tap("boostplay:$dummy")
+        assertNotNull("game opened", device.wait(Until.hasObject(By.pkg(dummy)), 20_000))
+        waitFor("boost") {
+            suspended(extra) && sh("settings get global heads_up_notifications_enabled") == "0"
+        }
+        assertTrue("game not frozen", !suspended(dummy))
         sh("am force-stop $dummy")
         open()
         tapText("Games")
-        tap("freeze:$dummy")
-        waitFor("freeze from game card") { suspended() }
+        tap("restore")
+        waitFor("restore after play") {
+            !suspended(extra) && sh("settings get global heads_up_notifications_enabled") == popups
+        }
         settle()
-        tap("freeze:$dummy")
-        waitFor("unfreeze from game card") { !suspended() }
+        log("ui boost and play, restore: ok")
+
+        tap("mode:$dummy")
+        val reply = device.wait(Until.findObject(By.textStartsWith("Game mode")), 10_000)?.text
+        log("ui game mode reply: $reply")
         settle()
+        tap("launch:$dummy")
+        assertNotNull("game launched", device.wait(Until.hasObject(By.pkg(dummy)), 20_000))
+        sh("am force-stop $dummy")
+        open()
+        tapText("Games")
         tap("remove:$dummy")
         find(By.res("add:$dummy"))
+        tap("clearsel")
         log("ui games and apps: ok")
 
         // Leave changes behind, then undo them all at once.

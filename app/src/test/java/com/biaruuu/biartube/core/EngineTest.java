@@ -136,6 +136,40 @@ public class EngineTest {
     }
 
     @Test
+    public void sessionRestoresOnlyWhatItChanged() {
+        phone.settings.put("global/window_animation_scale", "1.0");
+        assertNull(engine.enable(tweak("blur")));
+        java.util.List<Tweak> play = java.util.Arrays.asList(tweak("blur"), tweak("headsup"), tweak("anim"));
+        assertNull(engine.freezeAll(java.util.Arrays.asList("com.example.one", "com.example.two")));
+        assertNull(engine.startSession(play));
+        assertNull(engine.startSession(play));
+        assertEquals(2, engine.frozen().size());
+        assertNull(engine.endSession(play));
+        assertTrue(engine.frozen().isEmpty());
+        assertFalse(engine.inSession());
+        assertTrue("user's own tweak stays", engine.isOn(tweak("blur")));
+        assertFalse(engine.isOn(tweak("headsup")));
+        assertEquals("1.0", phone.settings.get("global/window_animation_scale"));
+    }
+
+    @Test
+    public void endingASessionKeepsAValueTurnedOffByHand() {
+        java.util.List<Tweak> play = java.util.Arrays.asList(tweak("headsup"));
+        engine.startSession(play);
+        engine.disable(tweak("headsup"));
+        phone.settings.put("global/heads_up_notifications_enabled", "1");
+        engine.endSession(play);
+        assertEquals("1", phone.settings.get("global/heads_up_notifications_enabled"));
+    }
+
+    @Test
+    public void knownGamesAreGames() {
+        java.util.Set<String> none = java.util.Collections.emptySet();
+        assertTrue(Games.isGame("com.mobile.legends", false, none));
+        assertFalse(Games.isGame("com.facebook.katana", false, none));
+    }
+
+    @Test
     public void refusesBadPackageNames() {
         assertNotNull(engine.freeze("a; reboot"));
         assertNotNull(engine.freeze("-r"));
