@@ -1,0 +1,13 @@
+
+com.biaruuu.biartube.ShizukuTest:.
+com.biaruuu.biartube.UiTest:..
+
+Time: 1,575.746
+
+OK (3 tests)
+
+
+cold start 1: ready
+cold start 2: ready
+cold start 3: ready
+cold start 4: ready

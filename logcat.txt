@@ -1,0 +1,143 @@
+--------- beginning of main
+12-28 08:52:49.441  2474  2474 I BiartubeShizuku: connected: Shizuku user service
+12-28 08:52:49.913  2474  2492 I BiartubeE2E: blur: applied and restored
+12-28 08:52:50.146  2474  2492 I BiartubeE2E: anim: applied and restored
+12-28 08:52:50.377  2474  2492 I BiartubeE2E: refresh: applied and restored
+12-28 08:52:50.450  2474  2492 I BiartubeE2E: headsup: applied and restored
+12-28 08:52:50.458  2474  2492 I BiartubeE2E: fixedperf: enable=ok
+12-28 08:52:50.725  2474  2492 I BiartubeE2E: ping: applied and restored
+12-28 08:52:50.925  2474  2492 I BiartubeE2E: adblock: applied and restored
+12-28 08:52:50.934  2474  2492 I BiartubeE2E: thermal: enable=ok
+12-28 08:52:50.991  2474  2492 I BiartubeE2E: freeze: ok
+12-28 08:52:51.266  2474  2492 I BiartubeE2E: busiest: [2474	16.0	248M	com.biaruuu.biartube, 504	4.0	340M	system_server, 437	4.0	4.0M	logcat]
+12-28 08:52:51.779  2474  2492 I BiartubeE2E: native parsers: ok
+12-28 08:52:51.807  2474  2492 I BiartubeE2E: am kill-all: 0 
+12-28 08:52:51.879  2474  2492 I BiartubeE2E: pm trim-caches 999999999999: 0 
+12-28 08:52:51.895  2474  2492 I BiartubeE2E: cmd package bg-dexopt-job --cancel: 0 Background dexopt job cancelled
+12-28 08:53:03.897  2474  2513 I BiartubeShizuku: result: Unfrozen: 2
+12-28 08:53:08.656  2474  2513 I BiartubeShizuku: result: Native resolution restored
+12-28 08:53:09.490  2474  2492 I BiartubeE2E: ui detect leftovers: ok
+12-28 08:53:13.000  2474  2513 I BiartubeShizuku: result: Background apps closed
+12-28 08:53:13.308  2474  2492 I BiartubeE2E: ui boost: ok
+12-28 08:53:23.302  2474  2510 I BiartubeShizuku: result: Turn off window blurs on
+12-28 08:53:28.002  2474  2510 I BiartubeShizuku: result: Turn off window blurs off
+12-28 08:53:28.418  2474  2492 I BiartubeE2E: ui blur: on and off
+12-28 08:53:32.552  2474  2510 I BiartubeShizuku: result: Faster animations on
+12-28 08:53:37.087  2474  2510 I BiartubeShizuku: result: Faster animations off
+12-28 08:53:37.771  2474  2492 I BiartubeE2E: ui anim: on and off
+12-28 08:53:41.698  2474  2510 I BiartubeShizuku: result: Hide pop-up notifications on
+12-28 08:53:46.016  2474  2510 I BiartubeShizuku: result: Hide pop-up notifications off
+12-28 08:53:46.223  2474  2492 I BiartubeE2E: ui headsup: on and off
+12-28 08:53:50.298  2474  2510 I BiartubeShizuku: result: Fixed performance mode on
+12-28 08:53:54.580  2474  2510 I BiartubeShizuku: result: Fixed performance mode off
+12-28 08:53:55.129  2474  2492 I BiartubeE2E: ui fixedperf: on and off
+12-28 08:54:42.192  2474  2510 I BiartubeShizuku: result: Stable ping on
+12-28 08:54:46.503  2474  2510 I BiartubeShizuku: result: Stable ping off
+12-28 08:54:46.752  2474  2492 I BiartubeE2E: ui ping: on and off
+12-28 08:55:35.011  2474  2510 I BiartubeShizuku: result: Ad blocking DNS on
+12-28 08:55:39.469  2474  2510 I BiartubeShizuku: result: Ad blocking DNS off
+12-28 08:55:39.697  2474  2492 I BiartubeE2E: ui adblock: on and off
+12-28 08:56:33.158  2474  2510 I BiartubeShizuku: result: Ignore thermal throttling on
+12-28 08:57:25.257  2474  2510 I BiartubeShizuku: result: Ignore thermal throttling off
+12-28 08:57:25.691  2474  2492 I BiartubeE2E: ui thermal: on and off
+12-28 08:58:17.956  2474  2510 I BiartubeShizuku: result: App caches cleared
+12-28 08:59:14.885  2474  2510 I BiartubeShizuku: result: Background optimizing cancelled
+12-28 09:00:14.564  2474  2492 I BiartubeE2E: ui tools: ok
+12-28 09:00:20.771  2474  2510 I BiartubeShizuku: result: Resolution set to 75%
+12-28 09:00:25.580  2474  2510 I BiartubeShizuku: result: Native resolution restored
+12-28 09:00:25.587  2474  2492 I BiartubeE2E: ui resolution: ok
+12-28 09:01:15.076  2474  2513 I BiartubeShizuku: result: Biartube frozen
+12-28 09:02:10.401  2474  2513 I BiartubeShizuku: result: Biartube unfrozen
+12-28 09:02:16.590  2474  2513 I BiartubeShizuku: result: Frozen: 2
+12-28 09:02:20.978  2474  2513 I BiartubeShizuku: result: Phone restored
+12-28 09:02:21.232  2474  2492 I BiartubeE2E: ui select all, freeze, restore: ok
+12-28 09:03:09.572  2474  2513 I BiartubeShizuku: result: Boosted. Come back and tap Restore when you finish.
+12-28 09:03:20.102  2474  2513 I BiartubeShizuku: result: Phone restored
+12-28 09:03:20.236  2474  2492 I BiartubeE2E: ui boost and play, restore: ok
+12-28 09:03:24.451  2474  2513 I BiartubeShizuku: result: Game mode: performance not supported by com.biaruuu.biartube.dummy
+12-28 09:03:24.684  2474  2492 I BiartubeE2E: ui game mode reply: Game mode: performance not supported by com.biaruuu.biartube.dummy
+12-28 09:03:38.130  2474  2492 I BiartubeE2E: ui games and apps: ok
+12-28 09:03:38.555  2474  2513 I BiartubeShizuku: result: Biartube frozen
+12-28 09:03:48.386  2474  2513 I BiartubeShizuku: result: Faster animations on
+12-28 09:05:22.182  2474  2513 I BiartubeShizuku: result: Everything restored
+12-28 09:05:22.758  2474  2492 I BiartubeE2E: ui reset: ok
+12-28 09:05:32.373  2474  2492 I BiartubeE2E: ui about: ok, Reconnecting
+12-28 09:05:38.342  2474  2474 I BiartubeShizuku: connected: Shizuku remote process (compatibility mode)
+12-28 09:05:44.246  2474  2474 I BiartubeShizuku: connected: Shizuku remote process (compatibility mode)
+12-28 09:05:51.344  2474  2513 I BiartubeShizuku: result: Unfrozen: 2
+12-28 09:05:56.015  2474  2513 I BiartubeShizuku: result: Native resolution restored
+12-28 09:05:56.823  2474  2492 I BiartubeE2E: ui detect leftovers: ok
+12-28 09:06:00.806  2474  2513 I BiartubeShizuku: result: Background apps closed
+12-28 09:06:01.326  2474  2492 I BiartubeE2E: ui boost: ok
+12-28 09:06:11.140  2474  2513 I BiartubeShizuku: result: Turn off window blurs on
+12-28 09:06:15.525  2474  2513 I BiartubeShizuku: result: Turn off window blurs off
+12-28 09:06:15.780  2474  2492 I BiartubeE2E: ui blur: on and off
+12-28 09:06:20.140  2474  2513 I BiartubeShizuku: result: Faster animations on
+12-28 09:06:24.689  2474  2513 I BiartubeShizuku: result: Faster animations off
+12-28 09:06:24.871  2474  2492 I BiartubeE2E: ui anim: on and off
+12-28 09:06:28.982  2474  2513 I BiartubeShizuku: result: Hide pop-up notifications on
+12-28 09:06:33.616  2474  2513 I BiartubeShizuku: result: Hide pop-up notifications off
+12-28 09:06:33.840  2474  2492 I BiartubeE2E: ui headsup: on and off
+12-28 09:07:15.191  2474  2513 I BiartubeShizuku: result: Fixed performance mode on
+12-28 09:07:19.601  2474  2513 I BiartubeShizuku: result: Fixed performance mode off
+12-28 09:07:19.760  2474  2492 I BiartubeE2E: ui fixedperf: on and off
+12-28 09:08:06.725  2474  2513 I BiartubeShizuku: result: Stable ping on
+12-28 09:08:54.923  2474  2513 I BiartubeShizuku: result: Stable ping off
+12-28 09:08:55.540  2474  2492 I BiartubeE2E: ui ping: on and off
+12-28 09:08:59.709  2474  2513 I BiartubeShizuku: result: Ad blocking DNS on
+12-28 09:09:04.321  2474  2513 I BiartubeShizuku: result: Ad blocking DNS off
+12-28 09:09:04.542  2474  2492 I BiartubeE2E: ui adblock: on and off
+12-28 09:09:58.205  2474  2513 I BiartubeShizuku: result: Ignore thermal throttling on
+12-28 09:10:50.740  2474  2513 I BiartubeShizuku: result: Ignore thermal throttling off
+12-28 09:10:51.001  2474  2492 I BiartubeE2E: ui thermal: on and off
+12-28 09:11:43.615  2474  2513 I BiartubeShizuku: result: App caches cleared
+12-28 09:12:41.524  2474  2513 I BiartubeShizuku: result: Background optimizing cancelled
+12-28 09:13:41.093  2474  2492 I BiartubeE2E: ui tools: ok
+12-28 09:13:47.220  2474  2513 I BiartubeShizuku: result: Resolution set to 75%
+12-28 09:13:52.173  2474  2510 I BiartubeShizuku: result: Native resolution restored
+12-28 09:13:52.385  2474  2492 I BiartubeE2E: ui resolution: ok
+12-28 09:14:42.226  2474  2513 I BiartubeShizuku: result: Biartube frozen
+12-28 09:15:37.492  2474  2513 I BiartubeShizuku: result: Biartube unfrozen
+12-28 09:15:43.445  2474  2513 I BiartubeShizuku: result: Frozen: 2
+12-28 09:15:48.030  2474  2513 I BiartubeShizuku: result: Phone restored
+12-28 09:15:48.204  2474  2492 I BiartubeE2E: ui select all, freeze, restore: ok
+12-28 09:16:37.014  2474  2513 I BiartubeShizuku: result: Boosted. Come back and tap Restore when you finish.
+12-28 09:16:47.337  2474  2513 I BiartubeShizuku: result: Phone restored
+12-28 09:16:47.456  2474  2492 I BiartubeE2E: ui boost and play, restore: ok
+12-28 09:16:51.705  2474  2513 I BiartubeShizuku: result: Game mode: performance not supported by com.biaruuu.biartube.dummy
+12-28 09:16:51.975  2474  2492 I BiartubeE2E: ui game mode reply: Game mode: performance not supported by com.biaruuu.biartube.dummy
+12-28 09:17:04.769  2474  2492 I BiartubeE2E: ui games and apps: ok
+12-28 09:17:05.267  2474  2513 I BiartubeShizuku: result: Biartube frozen
+12-28 09:17:15.001  2474  2513 I BiartubeShizuku: result: Faster animations on
+12-28 09:18:50.214  2474  2513 I BiartubeShizuku: result: Everything restored
+12-28 09:18:50.400  2474  2492 I BiartubeE2E: ui reset: ok
+12-28 09:19:00.992  2474  2474 I BiartubeShizuku: connected: Shizuku remote process (compatibility mode)
+12-28 09:19:01.218  2474  2492 I BiartubeE2E: ui about: ok, Shizuku remote process (compatibility mode)
+12-28 09:19:03.154  9772  9772 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:19:18.348  9986  9986 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:19:34.193 10186 10186 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:19:49.838 10376 10376 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:20:05.444 10543 10543 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:20:12.980 10735 10735 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:20:20.662 10871 10871 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:20:28.298 11004 11004 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:20:35.707 11140 11140 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:20:43.416 11291 11291 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:20:50.307 11389 11389 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:20:57.884 11522 11522 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:21:05.322 11638 11638 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:21:12.733 11793 11793 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:21:20.001 11923 11923 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:21:27.178 12053 12053 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:21:34.842 12193 12193 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:21:42.229 12343 12343 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:21:49.461 12470 12470 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:21:56.584 12603 12603 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:22:05.904 12755 12755 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:22:13.633 12922 12922 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:22:21.552 13055 13055 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:22:29.307 13189 13189 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:22:37.116 13322 13322 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:22:45.208 13479 13479 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:22:52.930 13607 13607 I BiartubeShizuku: connected: Shizuku user service
+12-28 09:23:00.512 13736 13736 I BiartubeShizuku: connected: Shizuku user service
