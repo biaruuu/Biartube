@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+*.keystore
+*.jks
+rust/target/
+app/src/main/jniLibs/
+ci-out/

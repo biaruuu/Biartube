@@ -1,0 +1,259 @@
+package com.biaruuu.biartube
+
+import android.app.ActivityManager
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.hardware.display.DisplayManager
+import android.os.BatteryManager
+import android.os.Build
+import android.provider.Settings
+import android.view.Display
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.biaruuu.biartube.core.Engine
+import com.biaruuu.biartube.core.Store
+import com.biaruuu.biartube.core.Tweak
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+class PrefsStore(context: Context) : Store {
+    private val prefs = context.getSharedPreferences("originals", Context.MODE_PRIVATE)
+    override fun get(key: String): String? = prefs.getString(key, null)
+    override fun put(key: String, value: String) {
+        prefs.edit().putString(key, value).commit()
+    }
+
+    override fun remove(key: String) {
+        prefs.edit().remove(key).commit()
+    }
+
+    override fun keys(): Set<String> = prefs.all.keys.toSet()
+}
+
+data class Stats(
+    val ramUsedMb: Long = 0, val ramTotalMb: Long = 0,
+    val swapUsedMb: Long = 0, val swapTotalMb: Long = 0,
+    val batteryPercent: Int = 0, val batteryTemp: Float = 0f, val charging: Boolean = false,
+    /** -1 when unknown (needs Shizuku). */
+    val cpuPercent: Float = -1f,
+)
+
+data class Proc(val pid: String, val cpu: String, val memory: String, val name: String)
+
+data class AppItem(
+    val packageName: String, val label: String, val isGame: Boolean,
+    val frozen: Boolean = false, val boosted: Boolean = false,
+)
+
+data class UiState(
+    val stats: Stats = Stats(),
+    val processes: List<Proc> = emptyList(),
+    val apps: List<AppItem> = emptyList(),
+    val tweaksOn: Set<String> = emptySet(),
+    val busy: Boolean = false,
+    val theme: String = "system",
+)
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val prefs = app.getSharedPreferences("ui", Context.MODE_PRIVATE)
+    private val engine = Engine(ShizukuShell, PrefsStore(app))
+
+    val tweaks: List<Tweak> = Tweak.all(maxRefreshRate())
+
+    private val _state = MutableStateFlow(UiState(theme = prefs.getString("theme", "system")!!))
+    val state = _state.asStateFlow()
+
+    private val _messages = MutableStateFlow<String?>(null)
+    val messages = _messages.asStateFlow()
+
+    fun messageShown() {
+        _messages.value = null
+    }
+
+    private fun maxRefreshRate(): Int {
+        val display = getApplication<Application>()
+            .getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        return display?.supportedModes?.maxOf { it.refreshRate }?.roundToInt() ?: 60
+    }
+
+    fun setTheme(theme: String) {
+        prefs.edit().putString("theme", theme).apply()
+        _state.update { it.copy(theme = theme) }
+    }
+
+    /** Polls while the screen is visible; cancelled by the caller. */
+    suspend fun poll(includeProcesses: Boolean) {
+        while (true) {
+            withContext(Dispatchers.IO) { sample(includeProcesses) }
+            delay(3000)
+        }
+    }
+
+    private fun sample(includeProcesses: Boolean) {
+        val app = getApplication<Application>()
+        val memory = runCatching { Native.meminfo(File("/proc/meminfo").readText()) }
+            .getOrDefault(LongArray(4))
+        val battery = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        var cpu = -1f
+        var processes = emptyList<Proc>()
+        if (ShizukuShell.link.value == Link.READY) {
+            val before = ShizukuShell.run("cat", "/proc/stat")
+            Thread.sleep(400)
+            val after = ShizukuShell.run("cat", "/proc/stat")
+            cpu = Native.cpuLoad(before.out, after.out)
+            if (includeProcesses) {
+                val top = ShizukuShell.run("top", "-b", "-n", "1", "-q", "-m", "15", "-o", "PID,%CPU,RES,NAME")
+                processes = Native.processes(top.out).lines().mapNotNull {
+                    val p = it.split('\t')
+                    if (p.size == 4) Proc(p[0], p[1], p[2], p[3]) else null
+                }
+            }
+        }
+        _state.update {
+            it.copy(
+                stats = Stats(
+                    ramUsedMb = (memory[0] - memory[1]) / 1024, ramTotalMb = memory[0] / 1024,
+                    swapUsedMb = (memory[2] - memory[3]) / 1024, swapTotalMb = memory[2] / 1024,
+                    batteryPercent = level * 100 / scale.coerceAtLeast(1),
+                    batteryTemp = (battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f,
+                    charging = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0,
+                    cpuPercent = cpu,
+                ),
+                processes = if (includeProcesses) processes else it.processes,
+            )
+        }
+    }
+
+    /** Re-reads installed apps and tweak states. */
+    fun reload() {
+        viewModelScope.launch(Dispatchers.IO) { load() }
+    }
+
+    private fun load() {
+        clearStaleFlags()
+        val app = getApplication<Application>()
+        val pm = app.packageManager
+        val added = prefs.getStringSet("games", emptySet())!!
+        val hidden = setOfNotNull(
+            app.packageName,
+            "moe.shizuku.privileged.api",
+            // Freezing the launcher or keyboard would lock the user out.
+            pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+                ?.activityInfo?.packageName,
+            Settings.Secure.getString(app.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+                ?.substringBefore('/'),
+        )
+        val apps = pm.getInstalledApplications(0)
+            .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 && it.packageName !in hidden }
+            .map {
+                AppItem(
+                    it.packageName,
+                    pm.getApplicationLabel(it).toString(),
+                    it.category == ApplicationInfo.CATEGORY_GAME || it.packageName in added,
+                    engine.isFrozen(it.packageName),
+                    engine.isBoostedGame(it.packageName),
+                )
+            }
+            .sortedBy { it.label.lowercase() }
+        val on = if (ShizukuShell.link.value == Link.READY) {
+            tweaks.filter { engine.isOn(it) }.map { it.id }.toSet()
+        } else emptySet()
+        _state.update { it.copy(apps = apps, tweaksOn = on) }
+    }
+
+    /** Command tweaks and game modes do not all survive a reboot, so forget command flags. */
+    private fun clearStaleFlags() {
+        val app = getApplication<Application>()
+        val boot = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0)
+        if (prefs.getInt("boot", boot) != boot) {
+            val store = PrefsStore(app)
+            store.keys().filter { it.startsWith("cmd|") }.forEach(store::remove)
+        }
+        prefs.edit().putInt("boot", boot).apply()
+    }
+
+    private fun action(success: String, block: () -> String?) {
+        if (_state.value.busy) return
+        if (ShizukuShell.link.value != Link.READY) {
+            _messages.value = "Connect Shizuku first"
+            return
+        }
+        _state.update { it.copy(busy = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _messages.value = block() ?: success
+                load()
+            } catch (e: Exception) {
+                _messages.value = e.message ?: "Something went wrong"
+            } finally {
+                _state.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    private fun shell(vararg argv: String): String? {
+        val r = ShizukuShell.run(*argv)
+        return if (r.ok()) null else r.out.ifEmpty { "Command failed" }
+    }
+
+    fun setTweak(tweak: Tweak, on: Boolean) =
+        action(tweak.title + if (on) " on" else " off") {
+            if (on) engine.enable(tweak) else engine.disable(tweak)
+        }
+
+    fun boost() = action("Background apps closed") { shell("am", "kill-all") }
+
+    fun stopApp(pkg: String) = action("Stopped $pkg") {
+        if (Engine.validPackage(pkg)) shell("am", "force-stop", pkg) else "Not an app"
+    }
+
+    fun setFrozen(item: AppItem, frozen: Boolean) =
+        action(item.label + if (frozen) " frozen" else " unfrozen") {
+            if (frozen) engine.freeze(item.packageName) else engine.unfreeze(item.packageName)
+        }
+
+    fun setGameBoost(item: AppItem, on: Boolean) =
+        action("Game mode " + if (on) "set to performance" else "set to standard") {
+            if (Build.VERSION.SDK_INT < 31) "Game Mode needs Android 12 or newer"
+            else engine.gameMode(item.packageName, on)
+        }
+
+    fun setGame(pkg: String, isGame: Boolean) {
+        val games = prefs.getStringSet("games", emptySet())!!.toMutableSet()
+        if (isGame) games.add(pkg) else games.remove(pkg)
+        prefs.edit().putStringSet("games", games).apply()
+        reload()
+    }
+
+    fun launchGame(pkg: String) {
+        val app = getApplication<Application>()
+        val intent = app.packageManager.getLaunchIntentForPackage(pkg)
+        if (intent == null) {
+            _messages.value = "This app cannot be opened"
+        } else {
+            app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    fun clearCaches() = action("App caches cleared") { shell("pm", "trim-caches", "999999999999") }
+
+    fun stopCompiler() = action("Background optimizing cancelled") {
+        shell("cmd", "package", "bg-dexopt-job", "--cancel")
+    }
+
+    fun reboot() = action("Restarting") { shell("svc", "power", "reboot") }
+
+    fun resetAll() = action("Everything restored") { engine.resetAll() }
+}

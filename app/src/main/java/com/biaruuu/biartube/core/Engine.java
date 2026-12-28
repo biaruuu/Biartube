@@ -1,0 +1,201 @@
+package com.biaruuu.biartube.core;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+
+/**
+ * Applies tweaks and remembers the original values so everything can be undone.
+ * Every method returns null on success, or a message describing the failure.
+ */
+public final class Engine {
+    private static final Pattern PACKAGE =
+            Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
+    private static final String ABSENT = "null";
+    private static final String ORIGINAL = "orig|";
+    private static final String COMMAND = "cmd|";
+    private static final String FROZEN = "frozen|";
+    private static final String GAME = "game|";
+
+    private final Runner runner;
+    private final Store store;
+
+    public Engine(Runner runner, Store store) {
+        this.runner = runner;
+        this.store = store;
+    }
+
+    public static boolean validPackage(String pkg) {
+        return pkg != null && PACKAGE.matcher(pkg).matches();
+    }
+
+    private static String failure(Runner.Result r) {
+        return r.out.isEmpty() ? "Command failed (exit " + r.code + ")" : r.out;
+    }
+
+    /** `cmd` tools often exit 0 while printing an error, so check the text too. */
+    private static boolean rejected(Runner.Result r) {
+        String o = r.out.toLowerCase(java.util.Locale.ROOT);
+        return !r.ok() || o.contains("error") || o.contains("exception")
+                || o.contains("unknown command") || o.contains("not supported");
+    }
+
+    public boolean isOn(Tweak t) {
+        if (t.on != null) {
+            return store.get(COMMAND + t.id) != null;
+        }
+        for (Tweak.Setting s : t.settings) {
+            Runner.Result r = runner.run("settings", "get", s.namespace, s.key);
+            if (!r.ok() || !r.out.equals(s.value)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public String enable(Tweak t) {
+        if (t.on != null) {
+            Runner.Result r = runner.run(t.on);
+            if (rejected(r)) {
+                return failure(r);
+            }
+            store.put(COMMAND + t.id, String.join("\n", t.off));
+            return null;
+        }
+        // Save every original before changing anything.
+        for (Tweak.Setting s : t.settings) {
+            String key = ORIGINAL + s.namespace + "|" + s.key;
+            if (store.get(key) == null) {
+                Runner.Result r = runner.run("settings", "get", s.namespace, s.key);
+                if (!r.ok()) {
+                    return failure(r);
+                }
+                store.put(key, r.out);
+            }
+        }
+        for (Tweak.Setting s : t.settings) {
+            runner.run("settings", "put", s.namespace, s.key, s.value);
+            Runner.Result check = runner.run("settings", "get", s.namespace, s.key);
+            if (!check.out.equals(s.value)) {
+                disable(t);
+                return "This phone did not accept " + s.key;
+            }
+        }
+        return null;
+    }
+
+    public String disable(Tweak t) {
+        if (t.on != null) {
+            Runner.Result r = runner.run(t.off);
+            if (rejected(r)) {
+                return failure(r);
+            }
+            store.remove(COMMAND + t.id);
+            return null;
+        }
+        String error = null;
+        for (Tweak.Setting s : t.settings) {
+            String key = ORIGINAL + s.namespace + "|" + s.key;
+            String original = store.get(key);
+            // No snapshot means the value was set outside this app: fall back to the default.
+            Runner.Result r = restore(s.namespace, s.key, original == null ? ABSENT : original);
+            if (r.ok()) {
+                store.remove(key);
+            } else {
+                error = failure(r);
+            }
+        }
+        return error;
+    }
+
+    private Runner.Result restore(String namespace, String key, String value) {
+        return value.equals(ABSENT)
+                ? runner.run("settings", "delete", namespace, key)
+                : runner.run("settings", "put", namespace, key, value);
+    }
+
+    public boolean isFrozen(String pkg) {
+        return store.get(FROZEN + pkg) != null;
+    }
+
+    public String freeze(String pkg) {
+        if (!validPackage(pkg)) {
+            return "Invalid package name";
+        }
+        // Record first so an interrupted freeze is still undone by reset.
+        store.put(FROZEN + pkg, "1");
+        Runner.Result r = runner.run("pm", "suspend", "--user", "0", pkg);
+        if (!r.ok() || !r.out.contains("new suspended state: true")) {
+            store.remove(FROZEN + pkg);
+            return failure(r);
+        }
+        runner.run("am", "force-stop", pkg);
+        return null;
+    }
+
+    public String unfreeze(String pkg) {
+        if (!validPackage(pkg)) {
+            return "Invalid package name";
+        }
+        Runner.Result r = runner.run("pm", "unsuspend", "--user", "0", pkg);
+        if (!r.ok() || !r.out.contains("new suspended state: false")) {
+            return failure(r);
+        }
+        store.remove(FROZEN + pkg);
+        return null;
+    }
+
+    /** Sets Android Game Mode (Android 12+) for one game. */
+    public String gameMode(String pkg, boolean performance) {
+        if (!validPackage(pkg)) {
+            return "Invalid package name";
+        }
+        Runner.Result r = runner.run("cmd", "game", "mode",
+                performance ? "performance" : "standard", pkg);
+        if (rejected(r)) {
+            return failure(r);
+        }
+        if (performance) {
+            store.put(GAME + pkg, "1");
+        } else {
+            store.remove(GAME + pkg);
+        }
+        return null;
+    }
+
+    public boolean isBoostedGame(String pkg) {
+        return store.get(GAME + pkg) != null;
+    }
+
+    /** Puts back every change this app made. Failed items are kept for a retry. */
+    public String resetAll() {
+        List<String> errors = new ArrayList<>();
+        for (String key : new ArrayList<>(store.keys())) {
+            String error = null;
+            if (key.startsWith(ORIGINAL)) {
+                String[] p = key.split("\\|", 3);
+                Runner.Result r = restore(p[1], p[2], store.get(key));
+                if (r.ok()) {
+                    store.remove(key);
+                } else {
+                    error = failure(r);
+                }
+            } else if (key.startsWith(COMMAND)) {
+                Runner.Result r = runner.run(store.get(key).split("\n"));
+                if (!rejected(r)) {
+                    store.remove(key);
+                } else {
+                    error = failure(r);
+                }
+            } else if (key.startsWith(FROZEN)) {
+                error = unfreeze(key.substring(FROZEN.length()));
+            } else if (key.startsWith(GAME)) {
+                error = gameMode(key.substring(GAME.length()), false);
+            }
+            if (error != null) {
+                errors.add(error);
+            }
+        }
+        return errors.isEmpty() ? null : String.join("\n", errors);
+    }
+}
