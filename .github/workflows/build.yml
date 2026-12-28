@@ -28,11 +28,27 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
 
-      # Without repository secrets, reuse one key so new builds install over old ones.
+      # Without repository secrets, keep one generated key in the cache so updates install over old builds.
       - uses: actions/cache@v4
+        if: env.KEYSTORE_BASE64 == ''
         with:
-          path: ~/.android/debug.keystore
-          key: debug-keystore-v1
+          path: ~/biartube-signing
+          key: signing-key-v2
+
+      - name: Fallback signing key
+        if: env.KEYSTORE_BASE64 == ''
+        run: |
+          KEY="$HOME/biartube-signing/release.keystore"
+          if [ ! -f "$KEY" ]; then
+            mkdir -p "$(dirname "$KEY")"
+            keytool -genkeypair -keystore "$KEY" -storepass android -keypass android -alias biartube \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Biartube"
+          fi
+          {
+            echo "KEYSTORE_FILE=$KEY"
+            echo "KEYSTORE_PASSWORD=android"
+            echo "KEY_ALIAS=biartube"
+          } >> "$GITHUB_ENV"
 
       - name: Signing key
         if: env.KEYSTORE_BASE64 != ''
