@@ -53,8 +53,15 @@ class UiTest {
         throw AssertionError("Not on screen: $selector")
     }
 
-    private fun tap(tag: String) = find(By.res(tag).enabled(true)).click()
-    private fun tapText(text: String) = find(By.text(text)).click()
+    /** A message at the bottom can cover a control, so wait for it to leave before tapping. */
+    private fun press(selector: BySelector) {
+        find(selector)
+        device.wait(Until.gone(By.res("snackbar")), 15_000)
+        find(selector).click()
+    }
+
+    private fun tap(tag: String) = press(By.res(tag).enabled(true))
+    private fun tapText(text: String) = press(By.text(text))
     private fun expect(text: String) =
         assertNotNull(text, device.wait(Until.findObject(By.text(text)), 15_000))
 

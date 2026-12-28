@@ -30,6 +30,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -111,7 +113,7 @@ class MainActivity : ComponentActivity() {
                 BoxWithConstraints(Modifier.semantics { testTagsAsResourceId = true }) {
                     val wide = maxWidth >= 600.dp
                     Scaffold(
-                        snackbarHost = { SnackbarHost(snackbar) },
+                        snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, Modifier.testTag("snackbar")) } },
                         topBar = {
                             Column(Modifier.statusBarsPadding()) {
                                 Row(
