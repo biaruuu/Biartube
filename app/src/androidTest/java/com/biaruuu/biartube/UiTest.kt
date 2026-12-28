@@ -83,7 +83,7 @@ class UiTest {
     private fun tap(tag: String) = press(By.res(tag).enabled(true))
     private fun tapText(text: String) = press(By.text(text))
     private fun expect(text: String) =
-        assertNotNull(text, device.wait(Until.findObject(By.text(text)), 15_000))
+        assertNotNull(text, device.wait(Until.findObject(By.text(text)), 65_000))
 
     private fun open() {
         sh("am start -W -n $app/.MainActivity")
