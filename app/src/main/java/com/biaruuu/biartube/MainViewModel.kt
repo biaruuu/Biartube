@@ -1,5 +1,6 @@
 package com.biaruuu.biartube
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
@@ -13,6 +14,8 @@ import android.provider.Settings
 import android.provider.Telephony
 import android.telecom.TelecomManager
 import android.view.Display
+import android.view.accessibility.AccessibilityManager
+import android.view.inputmethod.InputMethodManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.biaruuu.biartube.core.Engine
@@ -187,19 +190,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Apps whose freezing could lock the user out or break calls, texts or typing. */
     private fun protectedPackages(): Set<String> {
         val app = getApplication<Application>()
-        val secure = { key: String ->
-            Settings.Secure.getString(app.contentResolver, key).orEmpty()
-                .split(':').map { it.substringBefore('/') }.filter { it.isNotEmpty() }
-        }
         return buildSet {
             add(app.packageName)
             add("moe.shizuku.privileged.api")
             app.packageManager
                 .resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
                 ?.activityInfo?.packageName?.let(::add)
-            addAll(secure(Settings.Secure.DEFAULT_INPUT_METHOD))
-            addAll(secure(Settings.Secure.ENABLED_INPUT_METHODS))
-            addAll(secure(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES))
+            // Newer Android only exposes enabled keyboards and accessibility apps via their managers.
+            app.getSystemService(InputMethodManager::class.java)
+                ?.enabledInputMethodList?.forEach { add(it.packageName) }
+            app.getSystemService(AccessibilityManager::class.java)
+                ?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                ?.forEach { add(it.resolveInfo.serviceInfo.packageName) }
             app.getSystemService(TelecomManager::class.java)?.defaultDialerPackage?.let(::add)
             Telephony.Sms.getDefaultSmsPackage(app)?.let(::add)
         }
