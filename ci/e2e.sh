@@ -23,6 +23,7 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 adb install app/build/outputs/apk/extra/app-extra.apk
 adb install app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
 adb shell am instrument -w "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/instrument.txt"
+for shot in $(adb shell 'ls /sdcard/fail-*.png 2>/dev/null' | tr -d '\r'); do adb pull "$shot" "$OUT/"; done
 grep -q '^OK (' "$OUT/instrument.txt"
 
 # Cold starts outside the test harness, the way a person opens the app.

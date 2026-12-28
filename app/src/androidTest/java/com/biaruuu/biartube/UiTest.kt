@@ -52,6 +52,7 @@ class UiTest {
             device.wait(Until.findObject(selector), 500)?.let { return it }
             swipe(7, 4)
         }
+        sh("screencap -p /sdcard/fail-${System.currentTimeMillis()}.png")
         throw AssertionError("Not on screen: $selector")
     }
 
@@ -59,7 +60,13 @@ class UiTest {
     private fun press(selector: BySelector) {
         find(selector)
         device.wait(Until.gone(By.res("snackbar")), 15_000)
-        find(selector).click()
+        var target = find(selector)
+        // A control peeking in at the bottom edge is easy to miss, so bring it further up.
+        if (target.visibleCenter.y > device.displayHeight * 8 / 10) {
+            swipe(7, 6)
+            target = find(selector)
+        }
+        target.click()
     }
 
     /**
