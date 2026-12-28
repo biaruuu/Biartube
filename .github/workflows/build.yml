@@ -94,7 +94,7 @@ jobs:
       - name: Publish release
         if: github.event_name == 'workflow_dispatch'
         run: |
-          VERSION=v1.0.2
+          VERSION=v1.0.3
           if gh release view "$VERSION" >/dev/null 2>&1; then
             echo "$VERSION already released"; exit 0
           fi

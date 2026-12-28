@@ -2,6 +2,21 @@ package com.biaruuu.biartube
 
 import android.graphics.Color
 import android.os.Bundle
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import com.biaruuu.biartube.ui.Badge
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -18,19 +33,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -61,10 +71,10 @@ import com.biaruuu.biartube.ui.SystemScreen
 import com.biaruuu.biartube.ui.isDark
 
 private val tabs = listOf(
-    "Home" to Icons.Filled.Home,
-    "Games" to Icons.Filled.PlayArrow,
-    "System" to Icons.Filled.Settings,
-    "About" to Icons.Filled.Info,
+    "Home" to Icons.Outlined.Home,
+    "Games" to Icons.Outlined.PlayArrow,
+    "System" to Icons.Outlined.Settings,
+    "About" to Icons.Outlined.Info,
 )
 
 class MainActivity : ComponentActivity() {
@@ -109,43 +119,59 @@ class MainActivity : ComponentActivity() {
             }
 
             BiartubeTheme(dark) {
+                val c = MaterialTheme.colorScheme
                 // Test tags double as view ids so device tests can find controls.
                 BoxWithConstraints(Modifier.semantics { testTagsAsResourceId = true }) {
                     val wide = maxWidth >= 600.dp
                     Scaffold(
-                        snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, Modifier.testTag("snackbar")) } },
+                        containerColor = c.background,
+                        snackbarHost = {
+                            SnackbarHost(snackbar) { data ->
+                                Surface(
+                                    Modifier.padding(16.dp).fillMaxWidth().widthIn(max = 420.dp).testTag("snackbar"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, c.outline),
+                                    shadowElevation = 6.dp,
+                                ) {
+                                    Text(data.visuals.message, Modifier.padding(16.dp), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        },
                         topBar = {
                             Column(Modifier.statusBarsPadding()) {
                                 Row(
-                                    Modifier.fillMaxWidth().padding(16.dp),
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text("Biartube", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        if (link == Link.READY) "● Ready" else "○ Not connected",
-                                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    Text("Biartube", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                    Badge(if (link == Link.READY) "● Ready" else "○ Not connected")
                                 }
-                                HorizontalDivider()
+                                HorizontalDivider(color = c.outline)
                             }
                         },
                         bottomBar = {
-                            if (!wide) NavigationBar {
-                                tabs.forEachIndexed { i, (label, icon) ->
-                                    NavigationBarItem(tab == i, { tab = i }, { Icon(icon, null) }, label = { Text(label) })
+                            if (!wide) Column(Modifier.navigationBarsPadding()) {
+                                HorizontalDivider(color = c.outline)
+                                Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(4.dp)) {
+                                    tabs.forEachIndexed { i, (label, icon) ->
+                                        NavItem(label, icon, tab == i, false, Modifier.weight(1f)) { tab = i }
+                                    }
                                 }
                             }
                         },
                     ) { padding ->
                         Row(Modifier.fillMaxSize().padding(padding)) {
-                            if (wide) NavigationRail {
-                                tabs.forEachIndexed { i, (label, icon) ->
-                                    NavigationRailItem(tab == i, { tab = i }, { Icon(icon, null) }, label = { Text(label) })
+                            if (wide) {
+                                Column(Modifier.width(200.dp).fillMaxHeight().padding(12.dp), Arrangement.spacedBy(4.dp)) {
+                                    tabs.forEachIndexed { i, (label, icon) ->
+                                        NavItem(label, icon, tab == i, true, Modifier.fillMaxWidth()) { tab = i }
+                                    }
                                 }
+                                VerticalDivider(color = c.outline)
                             }
                             Box(Modifier.weight(1f).fillMaxSize(), Alignment.TopCenter) {
-                                Box(Modifier.widthIn(max = 840.dp)) {
+                                Box(Modifier.widthIn(max = 1100.dp)) {
                                     when (tab) {
                                         0 -> HomeScreen(vm, state, link)
                                         1 -> GamesScreen(vm, state, link)
@@ -166,5 +192,32 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         ShizukuShell.refresh()
+    }
+}
+
+@Composable
+private fun NavItem(
+    label: String, icon: ImageVector, selected: Boolean, horizontal: Boolean,
+    modifier: Modifier, onClick: () -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    val tint = if (selected) c.onBackground else c.onSurfaceVariant
+    val base = modifier
+        .clip(RoundedCornerShape(8.dp))
+        .background(if (selected) c.secondaryContainer else c.background)
+        .selectable(selected, role = Role.Tab, onClick = onClick)
+    val text = @Composable {
+        Text(label, color = tint, fontSize = if (horizontal) 14.sp else 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+    if (horizontal) {
+        Row(base.padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(18.dp), tint)
+            text()
+        }
+    } else {
+        Column(base.padding(vertical = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
+            Icon(icon, null, Modifier.size(20.dp), tint)
+            text()
+        }
     }
 }

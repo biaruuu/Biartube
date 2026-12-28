@@ -42,6 +42,9 @@ public class EngineTest {
                 if (over != null) out += "\nOverride " + a[1] + ": " + over;
                 return new Result(0, out);
             }
+            if (a[0].equals("pm") && a[1].equals("enable")) {
+                return new Result(0, "Package " + a[4] + " new state: enabled");
+            }
             if (a[0].equals("pm")) {
                 if (uninstalled) return new Result(1, "");
                 return new Result(0, "Package " + a[4] + " new suspended state: " + a[1].equals("suspend"));
@@ -167,6 +170,25 @@ public class EngineTest {
         java.util.Set<String> none = java.util.Collections.emptySet();
         assertTrue(Games.isGame("com.mobile.legends", false, none));
         assertFalse(Games.isGame("com.facebook.katana", false, none));
+    }
+
+    @Test
+    public void thawWorksWithoutAnyRecord() {
+        assertNull(engine.thaw("com.example.app", true, false));
+        assertNull(engine.thaw("com.example.app", false, true));
+        assertNull(engine.thaw("com.example.app", true, true));
+        assertNotNull(engine.thaw("a; reboot", true, false));
+    }
+
+    @Test
+    public void detectsOnlyDisplayOverridesItDidNotMake() {
+        assertFalse(engine.hasForeignDisplayOverride());
+        phone.size = "720x1600";
+        assertTrue(engine.hasForeignDisplayOverride());
+        assertNull(engine.resetDisplay());
+        assertNull(phone.size);
+        engine.setResolution(75);
+        assertFalse(engine.hasForeignDisplayOverride());
     }
 
     @Test

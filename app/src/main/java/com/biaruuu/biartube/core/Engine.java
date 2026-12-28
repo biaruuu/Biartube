@@ -157,6 +157,42 @@ public final class Engine {
         return null;
     }
 
+    /**
+     * Brings back an app based on how the phone says it is stopped, so it works even when this
+     * install has no record of freezing it.
+     */
+    public String thaw(String pkg, boolean suspended, boolean disabled) {
+        if (!validPackage(pkg)) {
+            return "Invalid package name";
+        }
+        if (disabled) {
+            Runner.Result r = runner.run("pm", "enable", "--user", "0", pkg);
+            if (!r.ok() || !r.out.contains("new state: enabled")) {
+                return failure(r);
+            }
+        }
+        if (suspended) {
+            return unfreeze(pkg);
+        }
+        store.remove(FROZEN + pkg);
+        return null;
+    }
+
+    /** True if the resolution or density is overridden and this install did not do it. */
+    public boolean hasForeignDisplayOverride() {
+        if (store.get(DISPLAY + "size") != null) {
+            return false;
+        }
+        return runner.run("wm", "size").out.contains("Override")
+                || runner.run("wm", "density").out.contains("Override");
+    }
+
+    public String resetDisplay() {
+        Runner.Result a = runner.run("wm", "size", "reset");
+        Runner.Result b = runner.run("wm", "density", "reset");
+        return a.ok() && b.ok() ? null : failure(a.ok() ? b : a);
+    }
+
     /** Packages currently frozen by this app. */
     public List<String> frozen() {
         List<String> list = new ArrayList<>();

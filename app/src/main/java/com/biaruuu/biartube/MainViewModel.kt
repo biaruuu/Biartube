@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.os.BatteryManager
 import android.os.Build
@@ -58,8 +59,10 @@ data class Proc(val pid: String, val cpu: String, val memory: String, val name: 
 
 data class AppItem(
     val packageName: String, val label: String, val isGame: Boolean,
-    val frozen: Boolean = false, val boosted: Boolean = false,
-)
+    val suspended: Boolean = false, val disabled: Boolean = false, val boosted: Boolean = false,
+) {
+    val frozen get() = suspended || disabled
+}
 
 data class UiState(
     val stats: Stats = Stats(),
@@ -71,6 +74,10 @@ data class UiState(
     /** Apps ticked for freezing. Never contains a game. */
     val selected: Set<String> = emptySet(),
     val inSession: Boolean = false,
+    /** Apps the phone reports as frozen or user-disabled, whoever did it. */
+    val stuck: List<AppItem> = emptyList(),
+    val disabledSystem: List<AppItem> = emptyList(),
+    val foreignDisplay: Boolean = false,
     val theme: String = "system",
 )
 
@@ -160,21 +167,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val pm = app.packageManager
         val added = prefs.getStringSet("games", emptySet())!!
         val hidden = protectedPackages()
-        val apps = pm.getInstalledApplications(0)
-            .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 && it.packageName !in hidden }
-            .map {
-                @Suppress("DEPRECATION")
-                val systemSaysGame = it.category == ApplicationInfo.CATEGORY_GAME ||
-                    it.flags and ApplicationInfo.FLAG_IS_GAME != 0
-                AppItem(
-                    it.packageName,
-                    pm.getApplicationLabel(it).toString(),
-                    Games.isGame(it.packageName, systemSaysGame, added),
-                    engine.isFrozen(it.packageName),
-                    engine.isBoostedGame(it.packageName),
-                )
-            }
-            .sortedBy { it.label.lowercase() }
+        // Read the real state of every app, so freezes survive reinstalling Biartube.
+        val all = pm.getInstalledApplications(0).filter { it.packageName != app.packageName }.map {
+            @Suppress("DEPRECATION")
+            val systemSaysGame = it.category == ApplicationInfo.CATEGORY_GAME ||
+                it.flags and ApplicationInfo.FLAG_IS_GAME != 0
+            val system = it.flags and ApplicationInfo.FLAG_SYSTEM != 0
+            val item = AppItem(
+                it.packageName,
+                pm.getApplicationLabel(it).toString(),
+                Games.isGame(it.packageName, systemSaysGame, added),
+                suspended = it.flags and ApplicationInfo.FLAG_SUSPENDED != 0,
+                disabled = runCatching { pm.getApplicationEnabledSetting(it.packageName) }.getOrNull() ==
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+                boosted = engine.isBoostedGame(it.packageName),
+            )
+            item to system
+        }.sortedBy { it.first.label.lowercase() }
+        val apps = all.filter { (item, system) -> !system && item.packageName !in hidden }.map { it.first }
+        val stuck = all.filter { (item, system) -> item.suspended || (item.disabled && !system) }.map { it.first }
+        val disabledSystem = all.filter { (item, system) -> system && item.disabled && !item.suspended }.map { it.first }
         val on = if (ShizukuShell.link.value == Link.READY) {
             tweaks.filter { engine.isOn(it) }.map { it.id }.toSet()
         } else emptySet()
@@ -183,6 +195,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 apps = apps, tweaksOn = on, resolution = engine.resolutionPercent(),
                 selected = selection() intersect freezable, inSession = engine.inSession(),
+                stuck = stuck, disabledSystem = disabledSystem,
+                foreignDisplay = ShizukuShell.link.value == Link.READY && engine.hasForeignDisplayOverride(),
             )
         }
     }
@@ -228,14 +242,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         action("Frozen: ${targets.size}") { engine.freezeAll(targets) }
     }
 
-    fun restoreAll() = action("Phone restored") { engine.endSession(playTweaks) }
+    private fun thaw(item: AppItem) = engine.thaw(item.packageName, item.suspended, item.disabled)
+
+    private fun thawAll(items: List<AppItem>): String? {
+        val failed = items.filter { thaw(it) != null }.map { it.label }
+        return if (failed.isEmpty()) null else "Could not unfreeze: " + failed.joinToString()
+    }
+
+    fun unfreezeDetected() {
+        val targets = _state.value.stuck
+        action("Unfrozen: ${targets.size}") { thawAll(targets) }
+    }
+
+    fun resetDisplay() = action("Native resolution restored") { engine.resetDisplay() }
+
+    fun restoreAll() {
+        val targets = _state.value.stuck
+        action("Phone restored") {
+            // Detected apps first, so the session cleanup has no records left to repeat.
+            listOfNotNull(thawAll(targets), engine.endSession(playTweaks)).joinToString("\n").ifEmpty { null }
+        }
+    }
 
     /** Freezes the ticked apps, closes background apps, applies play tweaks, opens the game. */
     fun boostAndPlay(game: AppItem) {
         val targets = _state.value.selected - game.packageName
         action("Boosted. Come back and tap Restore when you finish.") {
             val problems = mutableListOf<String>()
-            if (game.frozen) engine.unfreeze(game.packageName)?.let(problems::add)
+            if (game.frozen) thaw(game)?.let(problems::add)
             engine.freezeAll(targets)?.let(problems::add)
             shell("am", "kill-all")?.let(problems::add)
             engine.startSession(playTweaks)?.let(problems::add)
@@ -294,7 +328,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setFrozen(item: AppItem, frozen: Boolean) =
         action(item.label + if (frozen) " frozen" else " unfrozen") {
-            if (frozen) engine.freeze(item.packageName) else engine.unfreeze(item.packageName)
+            if (frozen) engine.freeze(item.packageName) else thaw(item)
         }
 
     fun setGameBoost(item: AppItem, on: Boolean) =
@@ -315,7 +349,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (isGame) {
             saveSelection(_state.value.selected - pkg)
             // A game must not stay frozen.
-            if (engine.isFrozen(pkg)) action("Unfrozen") { engine.unfreeze(pkg) }
+            _state.value.stuck.firstOrNull { it.packageName == pkg }
+                ?.let { item -> action("Unfrozen") { thaw(item) } }
         }
         reload()
     }
@@ -338,5 +373,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun reboot() = action("Restarting") { shell("svc", "power", "reboot") }
 
-    fun resetAll() = action("Everything restored") { engine.resetAll() }
+    fun resetAll() {
+        val targets = _state.value.stuck
+        action("Everything restored") {
+            listOfNotNull(thawAll(targets), engine.resetAll()).joinToString("\n").ifEmpty { null }
+        }
+    }
 }

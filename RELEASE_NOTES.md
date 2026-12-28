@@ -1,3 +1,8 @@
+**1.0.3**
+- Detects apps left frozen or disabled (even after reinstalling) and unfreezes them in one tap
+- Detects a leftover resolution change
+- Redesigned interface in a flat shadcn style with layouts for phones and tablets
+
 **1.0.2**
 - Boost & Play: freeze ticked apps, apply play tweaks and open the game in one tap, then Restore
 - Select all, Freeze selected and Restore all; games are never frozen

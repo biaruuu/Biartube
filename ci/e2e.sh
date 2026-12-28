@@ -49,6 +49,8 @@ shoot() { # size-name width height density
     done
   done
 }
+# Leave an app frozen behind the app's back so screenshots show the warning.
+adb shell pm suspend --user 0 "$PKG.dummy"
 shoot phone 720 1600 320
 shoot small 640 1136 320
 shoot tablet 1600 2560 320

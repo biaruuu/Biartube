@@ -95,7 +95,23 @@ class UiTest {
     private fun walkthrough() {
         open()
 
+        // Changes made behind the app's back, as after uninstalling it with apps frozen.
+        sh("input keyevent HOME")
+        sh("pm suspend --user 0 $dummy")
+        sh("pm disable-user --user 0 $extra")
+        sh("wm size 900x2000")
+        open()
         tapText("Home")
+        tap("unfreezeall")
+        waitFor("detected apps restored") {
+            !suspended(dummy) && !sh("pm list packages -d").lines().contains("package:$extra")
+        }
+        settle()
+        tap("resetdisplay")
+        waitFor("display reset") { !sh("wm size").contains("Override") }
+        settle()
+        log("ui detect leftovers: ok")
+
         tap("boost")
         expect("Background apps closed")
         log("ui boost: ok")
