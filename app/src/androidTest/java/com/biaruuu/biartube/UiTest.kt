@@ -60,6 +60,14 @@ class UiTest {
         find(selector).click()
     }
 
+    /**
+     * Each action ends with a message that slides up a moment after the device state changes.
+     * Wait for it to show, so the next press can wait for it to leave.
+     */
+    private fun settle() {
+        device.wait(Until.hasObject(By.res("snackbar")), 8_000)
+    }
+
     private fun tap(tag: String) = press(By.res(tag).enabled(true))
     private fun tapText(text: String) = press(By.text(text))
     private fun expect(text: String) =
@@ -97,8 +105,10 @@ class UiTest {
                 val before = values(tweak)
                 tap(tag)
                 waitFor("${tweak.id} on") { values(tweak) == tweak.settings.map { it.value } }
+                settle()
                 tap(tag)
                 waitFor("${tweak.id} off") { values(tweak) == before }
+                settle()
             } else {
                 tap(tag)
                 if (tweak.warning != null) tapText("Continue")
@@ -131,8 +141,10 @@ class UiTest {
 
         tap("freeze:$dummy")
         waitFor("freeze") { suspended() }
+        settle()
         tap("freeze:$dummy")
         waitFor("unfreeze") { !suspended() }
+        settle()
         tap("add:$dummy")
         tap("mode:$dummy")
         val reply = device.wait(Until.findObject(By.textStartsWith("Game")), 10_000)?.text
@@ -144,8 +156,10 @@ class UiTest {
         tapText("Games")
         tap("freeze:$dummy")
         waitFor("freeze from game card") { suspended() }
+        settle()
         tap("freeze:$dummy")
         waitFor("unfreeze from game card") { !suspended() }
+        settle()
         tap("remove:$dummy")
         find(By.res("add:$dummy"))
         log("ui games and apps: ok")
@@ -154,9 +168,11 @@ class UiTest {
         val animation = sh("settings get global window_animation_scale")
         tap("freeze:$dummy")
         waitFor("freeze before reset") { suspended() }
+        settle()
         tapText("System")
         tap("tweak:anim")
         waitFor("anim before reset") { sh("settings get global window_animation_scale") == "0.5" }
+        settle()
         tap("reset")
         expect("Everything restored")
         waitFor("reset") {
