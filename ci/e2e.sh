@@ -4,7 +4,7 @@ set -euo pipefail
 OUT="$PWD/ci-out"
 PKG=com.biaruuu.biartube
 mkdir -p "$OUT/shots"
-trap 'adb logcat -d -s BiartubeE2E:* AndroidRuntime:E ShizukuServer:* > "$OUT/logcat.txt" || true' EXIT
+trap 'adb logcat -d -s BiartubeE2E:* BiartubeShizuku:* AndroidRuntime:E ShizukuServer:* > "$OUT/logcat.txt" || true' EXIT
 
 gh release download -R RikkaApps/Shizuku -p '*.apk' -D /tmp/shizuku
 adb install /tmp/shizuku/*.apk
@@ -18,10 +18,21 @@ else
   adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh | tee "$OUT/shizuku.txt"
 fi
 
+adb install app/build/outputs/apk/release/app-release.apk
 adb install app/build/outputs/apk/debug/app-debug.apk
-adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb install app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
 adb shell am instrument -w "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/instrument.txt"
 grep -q '^OK (' "$OUT/instrument.txt"
+
+# Cold starts outside the test harness, the way a person opens the app.
+for attempt in 1 2 3 4; do
+  adb shell am force-stop "$PKG"
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 12
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb shell grep -q '● Ready' /sdcard/ui.xml
+  echo "cold start $attempt: ready" | tee -a "$OUT/instrument.txt"
+done
 
 shoot() { # size-name width height density
   adb shell wm size "$2x$3"
@@ -31,7 +42,7 @@ shoot() { # size-name width height density
     for tab in 0 1 2 3; do
       adb shell am force-stop "$PKG"
       adb shell am start -W -n "$PKG/.MainActivity" --ei tab "$tab" > /dev/null
-      sleep 5
+      sleep 6
       adb shell pidof "$PKG" > /dev/null
       adb exec-out screencap -p > "$OUT/shots/$1-$night-$tab.png"
     done
@@ -43,10 +54,3 @@ shoot tablet 1600 2560 320
 adb shell wm size reset
 adb shell wm density reset
 
-# The release APK must also install and start.
-adb uninstall "$PKG"
-adb install app/build/outputs/apk/release/app-release.apk
-adb shell am start -W -n "$PKG/.MainActivity"
-sleep 5
-adb shell pidof "$PKG"
-adb exec-out screencap -p > "$OUT/shots/release.png"

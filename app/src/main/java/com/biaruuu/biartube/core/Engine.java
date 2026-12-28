@@ -16,6 +16,9 @@ public final class Engine {
     private static final String COMMAND = "cmd|";
     private static final String FROZEN = "frozen|";
     private static final String GAME = "game|";
+    private static final String DISPLAY = "display|";
+    private static final Pattern SIZE = Pattern.compile("(Physical|Override) size: (\\d+)x(\\d+)");
+    private static final Pattern DENSITY = Pattern.compile("(Physical|Override) density: (\\d+)");
 
     private final Runner runner;
     private final Store store;
@@ -171,6 +174,73 @@ public final class Engine {
         return store.get(GAME + pkg) != null;
     }
 
+    /** Render resolution currently chosen here, as a percentage of the panel's own. */
+    public int resolutionPercent() {
+        String value = store.get(DISPLAY + "percent");
+        return value == null ? 100 : Integer.parseInt(value);
+    }
+
+    /** Scales resolution and density together, so layouts keep their physical size. */
+    public String setResolution(int percent) {
+        if (percent == 100) {
+            return restoreResolution();
+        }
+        if (percent < 50 || percent > 100) {
+            return "Unsupported resolution";
+        }
+        Runner.Result size = runner.run("wm", "size");
+        Runner.Result density = runner.run("wm", "density");
+        String[] panel = read(SIZE, size.out, "Physical");
+        String[] dpi = read(DENSITY, density.out, "Physical");
+        if (panel == null || dpi == null) {
+            return "Could not read the screen resolution";
+        }
+        if (store.get(DISPLAY + "size") == null) {
+            String[] oldSize = read(SIZE, size.out, "Override");
+            String[] oldDpi = read(DENSITY, density.out, "Override");
+            store.put(DISPLAY + "size", oldSize == null ? "reset" : oldSize[0] + "x" + oldSize[1]);
+            store.put(DISPLAY + "density", oldDpi == null ? "reset" : oldDpi[0]);
+        }
+        // Even numbers avoid odd-sized buffers on some GPUs.
+        int width = Integer.parseInt(panel[0]) * percent / 200 * 2;
+        int height = Integer.parseInt(panel[1]) * percent / 200 * 2;
+        int scaledDpi = Integer.parseInt(dpi[0]) * percent / 100;
+        Runner.Result a = runner.run("wm", "size", width + "x" + height);
+        Runner.Result b = runner.run("wm", "density", String.valueOf(scaledDpi));
+        if (!a.ok() || !b.ok()) {
+            restoreResolution();
+            return failure(a.ok() ? b : a);
+        }
+        store.put(DISPLAY + "percent", String.valueOf(percent));
+        return null;
+    }
+
+    private static String[] read(Pattern pattern, String text, String kind) {
+        java.util.regex.Matcher m = pattern.matcher(text);
+        while (m.find()) {
+            if (m.group(1).equals(kind)) {
+                return m.groupCount() == 3
+                        ? new String[]{m.group(2), m.group(3)}
+                        : new String[]{m.group(2)};
+            }
+        }
+        return null;
+    }
+
+    private String restoreResolution() {
+        String size = store.get(DISPLAY + "size");
+        String density = store.get(DISPLAY + "density");
+        Runner.Result a = runner.run("wm", "size", size == null ? "reset" : size);
+        Runner.Result b = runner.run("wm", "density", density == null ? "reset" : density);
+        if (!a.ok() || !b.ok()) {
+            return failure(a.ok() ? b : a);
+        }
+        store.remove(DISPLAY + "size");
+        store.remove(DISPLAY + "density");
+        store.remove(DISPLAY + "percent");
+        return null;
+    }
+
     /** Puts back every change this app made. Failed items are kept for a retry. */
     public String resetAll() {
         List<String> errors = new ArrayList<>();
@@ -196,6 +266,12 @@ public final class Engine {
             } else if (key.startsWith(GAME)) {
                 error = gameMode(key.substring(GAME.length()), false);
             }
+            if (error != null) {
+                errors.add(error);
+            }
+        }
+        if (store.get(DISPLAY + "size") != null) {
+            String error = restoreResolution();
             if (error != null) {
                 errors.add(error);
             }

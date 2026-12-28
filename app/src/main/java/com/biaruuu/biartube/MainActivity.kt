@@ -40,7 +40,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -65,6 +68,7 @@ private val tabs = listOf(
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
+    @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ShizukuShell.start()
@@ -103,7 +107,8 @@ class MainActivity : ComponentActivity() {
             }
 
             BiartubeTheme(dark) {
-                BoxWithConstraints {
+                // Test tags double as view ids so device tests can find controls.
+                BoxWithConstraints(Modifier.semantics { testTagsAsResourceId = true }) {
                     val wide = maxWidth >= 600.dp
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbar) },

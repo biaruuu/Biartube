@@ -118,10 +118,10 @@ fun GhostButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = 
 }
 
 @Composable
-fun Toggle(checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+fun Toggle(checked: Boolean, enabled: Boolean = true, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     val c = MaterialTheme.colorScheme
     Switch(
-        checked, onChange, enabled = enabled,
+        checked, onChange, modifier, enabled = enabled,
         colors = SwitchDefaults.colors(
             checkedThumbColor = c.onPrimary, checkedTrackColor = c.primary,
             uncheckedThumbColor = c.onSurfaceVariant, uncheckedTrackColor = c.surfaceVariant,

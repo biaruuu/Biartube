@@ -61,6 +61,7 @@ data class UiState(
     val apps: List<AppItem> = emptyList(),
     val tweaksOn: Set<String> = emptySet(),
     val busy: Boolean = false,
+    val resolution: Int = 100,
     val theme: String = "system",
 )
 
@@ -170,7 +171,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val on = if (ShizukuShell.link.value == Link.READY) {
             tweaks.filter { engine.isOn(it) }.map { it.id }.toSet()
         } else emptySet()
-        _state.update { it.copy(apps = apps, tweaksOn = on) }
+        _state.update { it.copy(apps = apps, tweaksOn = on, resolution = engine.resolutionPercent()) }
     }
 
     /** Command tweaks and game modes do not all survive a reboot, so forget command flags. */
@@ -228,6 +229,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         action("Game mode " + if (on) "set to performance" else "set to standard") {
             if (Build.VERSION.SDK_INT < 31) "Game Mode needs Android 12 or newer"
             else engine.gameMode(item.packageName, on)
+        }
+
+    fun setResolution(percent: Int) =
+        action(if (percent == 100) "Native resolution restored" else "Resolution set to $percent%") {
+            engine.setResolution(percent)
         }
 
     fun setGame(pkg: String, isGame: Boolean) {

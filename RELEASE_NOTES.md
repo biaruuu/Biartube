@@ -1,3 +1,8 @@
+**1.0.1**
+- Fixes the app staying on "Connecting to Shizuku" when the helper service does not start
+- Sorts busiest processes by CPU use
+- Adds render resolution (native, 85%, 75%), app icons and a connection panel
+
 First release of Biartube: a no-root game tune-up app that uses [Shizuku](https://shizuku.rikka.app/).
 
 **Features**

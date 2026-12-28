@@ -1,0 +1,190 @@
+package com.biaruuu.biartube
+
+import android.content.pm.PackageManager
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import com.biaruuu.biartube.core.Tweak
+import org.junit.Assert.assertNotNull
+import org.junit.FixMethodOrder
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
+import rikka.shizuku.Shizuku
+
+/** Taps through the real UI and checks the device state independently of the app. */
+@RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+class UiTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device = UiDevice.getInstance(instrumentation)
+    private val app = instrumentation.targetContext.packageName
+    private val dummy = "$app.dummy"
+
+    private fun log(line: String) = android.util.Log.i("BiartubeE2E", line)
+    private fun sh(command: String) = device.executeShellCommand(command).trim()
+
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        repeat(100) {
+            if (condition()) return
+            Thread.sleep(200)
+        }
+        throw AssertionError("Timed out waiting for $what")
+    }
+
+    private fun swipe(from: Int, to: Int) {
+        val x = device.displayWidth / 2
+        device.swipe(x, device.displayHeight * from / 10, x, device.displayHeight * to / 10, 40)
+        device.waitForIdle(1000)
+    }
+
+    /** Finds a control, scrolling the page to it if needed. */
+    private fun find(selector: BySelector): UiObject2 {
+        device.wait(Until.findObject(selector), 1500)?.let { return it }
+        repeat(8) { swipe(3, 8) }
+        repeat(25) {
+            device.wait(Until.findObject(selector), 500)?.let { return it }
+            swipe(7, 4)
+        }
+        throw AssertionError("Not on screen: $selector")
+    }
+
+    private fun tap(tag: String) = find(By.res(tag).enabled(true)).click()
+    private fun tapText(text: String) = find(By.text(text)).click()
+    private fun expect(text: String) =
+        assertNotNull(text, device.wait(Until.findObject(By.text(text)), 15_000))
+
+    private fun open() {
+        sh("am start -W -n $app/.MainActivity")
+        if (!Shizuku.pingBinder()) waitFor("Shizuku binder") { Shizuku.pingBinder() }
+        if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+            tapText("Grant permission")
+            val allow = device.wait(Until.findObject(By.textContains("Allow all")), 20_000)
+            assertNotNull("Shizuku permission dialog", allow)
+            allow.click()
+        }
+        assertNotNull("Ready", device.wait(Until.findObject(By.text("● Ready")), 30_000))
+    }
+
+    private fun suspended() = sh("dumpsys package $dummy").contains("suspended=true")
+
+    private fun values(tweak: Tweak) =
+        tweak.settings.map { sh("settings get ${it.namespace} ${it.key}") }
+
+    private fun walkthrough() {
+        open()
+
+        tapText("Home")
+        tap("boost")
+        expect("Background apps closed")
+        log("ui boost: ok")
+
+        tapText("System")
+        for (tweak in Tweak.all(60)) {
+            val tag = "tweak:${tweak.id}"
+            if (tweak.on == null) {
+                val before = values(tweak)
+                tap(tag)
+                waitFor("${tweak.id} on") { values(tweak) == tweak.settings.map { it.value } }
+                tap(tag)
+                waitFor("${tweak.id} off") { values(tweak) == before }
+            } else {
+                tap(tag)
+                if (tweak.warning != null) tapText("Continue")
+                expect("${tweak.title} on")
+                if (tweak.id == "thermal") {
+                    waitFor("thermal override") { sh("dumpsys thermalservice").contains("IsStatusOverride: true") }
+                }
+                tap(tag)
+                expect("${tweak.title} off")
+                if (tweak.id == "thermal") {
+                    waitFor("thermal reset") { sh("dumpsys thermalservice").contains("IsStatusOverride: false") }
+                }
+            }
+            log("ui ${tweak.id}: on and off")
+        }
+        tap("tool:Clear")
+        expect("App caches cleared")
+        tap("tool:Stop")
+        expect("Background optimizing cancelled")
+        tap("tool:Restart")
+        tapText("Cancel")
+        log("ui tools: ok")
+
+        tapText("Games")
+        tap("res:75")
+        waitFor("resolution 75%") { sh("wm size").contains("Override size") }
+        tap("res:100")
+        waitFor("native resolution") { !sh("wm size").contains("Override") && !sh("wm density").contains("Override") }
+        log("ui resolution: ok")
+
+        tap("freeze:$dummy")
+        waitFor("freeze") { suspended() }
+        tap("freeze:$dummy")
+        waitFor("unfreeze") { !suspended() }
+        tap("add:$dummy")
+        tap("mode:$dummy")
+        val reply = device.wait(Until.findObject(By.textStartsWith("Game")), 10_000)?.text
+        log("ui game mode reply: $reply")
+        tap("launch:$dummy")
+        assertNotNull("game opened", device.wait(Until.hasObject(By.pkg(dummy)), 15_000))
+        sh("am force-stop $dummy")
+        open()
+        tapText("Games")
+        tap("freeze:$dummy")
+        waitFor("freeze from game card") { suspended() }
+        tap("freeze:$dummy")
+        waitFor("unfreeze from game card") { !suspended() }
+        tap("remove:$dummy")
+        find(By.res("add:$dummy"))
+        log("ui games and apps: ok")
+
+        // Leave changes behind, then undo them all at once.
+        val animation = sh("settings get global window_animation_scale")
+        tap("freeze:$dummy")
+        waitFor("freeze before reset") { suspended() }
+        tapText("System")
+        tap("tweak:anim")
+        waitFor("anim before reset") { sh("settings get global window_animation_scale") == "0.5" }
+        tap("reset")
+        expect("Everything restored")
+        waitFor("reset") {
+            !suspended() && sh("settings get global window_animation_scale") == animation
+        }
+        log("ui reset: ok")
+
+        tapText("About")
+        tapText("Light")
+        tapText("Dark")
+        tapText("Auto")
+        tap("reconnect")
+        assertNotNull(device.wait(Until.findObject(By.text("● Ready")), 30_000))
+        log("ui about: ok, ${ShizukuShell.detail.value}")
+    }
+
+    @Test
+    fun aWithUserService() {
+        ShizukuShell.skipService = false
+        walkthrough()
+    }
+
+    @Test
+    fun bWithCompatibilityMode() {
+        ShizukuShell.skipService = true
+        try {
+            open()
+            tapText("About")
+            tap("reconnect")
+            waitFor("compatibility mode") {
+                ShizukuShell.detail.value.contains("compatibility") && ShizukuShell.link.value == Link.READY
+            }
+            walkthrough()
+        } finally {
+            ShizukuShell.skipService = false
+        }
+    }
+}

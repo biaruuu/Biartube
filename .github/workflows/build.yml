@@ -28,6 +28,12 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
 
+      # Without repository secrets, reuse one key so new builds install over old ones.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+
       - name: Signing key
         if: env.KEYSTORE_BASE64 != ''
         run: |
@@ -51,7 +57,8 @@ jobs:
       - name: Unit tests and APKs
         run: |
           set -o pipefail
-          ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease assembleDebugAndroidTest 2>&1 | tee ci-out/gradle.txt
+          ./gradlew --no-daemon testReleaseUnitTest assembleDebug assembleRelease assembleReleaseAndroidTest 2>&1 | tee ci-out/gradle.txt
+          cp app/build/outputs/apk/release/app-release.apk ci-out/Biartube.apk
 
       - name: Enable KVM
         run: |
@@ -69,8 +76,9 @@ jobs:
           script: bash ci/e2e.sh
 
       - name: Publish release
+        if: github.event_name == 'workflow_dispatch'
         run: |
-          VERSION=v1.0.0
+          VERSION=v1.0.1
           if gh release view "$VERSION" >/dev/null 2>&1; then
             echo "$VERSION already released"; exit 0
           fi

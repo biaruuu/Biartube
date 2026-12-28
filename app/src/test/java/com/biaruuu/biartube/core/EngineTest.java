@@ -17,6 +17,8 @@ public class EngineTest {
         final Map<String, String> settings = new HashMap<>();
         boolean readOnly;
         boolean uninstalled;
+        String size = null;
+        String density = null;
 
         @Override
         public Result run(String... a) {
@@ -27,6 +29,18 @@ public class EngineTest {
                 if (a[1].equals("put")) settings.put(k, a[4]);
                 else settings.remove(k);
                 return new Result(0, "");
+            }
+            if (a[0].equals("wm")) {
+                boolean isSize = a[1].equals("size");
+                if (a.length == 3) {
+                    String v = a[2].equals("reset") ? null : a[2];
+                    if (isSize) size = v; else density = v;
+                    return new Result(0, "");
+                }
+                String out = isSize ? "Physical size: 1080x2400" : "Physical density: 420";
+                String over = isSize ? size : density;
+                if (over != null) out += "\nOverride " + a[1] + ": " + over;
+                return new Result(0, out);
             }
             if (a[0].equals("pm")) {
                 if (uninstalled) return new Result(1, "");
@@ -97,6 +111,28 @@ public class EngineTest {
         phone.uninstalled = true;
         assertNull(engine.resetAll());
         assertTrue(store.map.isEmpty());
+    }
+
+    @Test
+    public void resolutionScalesFromThePanelAndRestores() {
+        assertNull(engine.setResolution(75));
+        assertEquals("810x1800", phone.size);
+        assertEquals("315", phone.density);
+        assertNull(engine.setResolution(85));
+        assertEquals("918x2040", phone.size);
+        assertNull(engine.resetAll());
+        assertNull(phone.size);
+        assertNull(phone.density);
+        assertEquals(100, engine.resolutionPercent());
+    }
+
+    @Test
+    public void resolutionKeepsTheUsersOwnOverride() {
+        phone.size = "720x1600";
+        engine.setResolution(75);
+        engine.setResolution(100);
+        assertEquals("720x1600", phone.size);
+        assertNull(phone.density);
     }
 
     @Test

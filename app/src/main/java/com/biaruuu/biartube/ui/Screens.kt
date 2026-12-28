@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,11 +32,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import com.biaruuu.biartube.AppItem
 import com.biaruuu.biartube.BuildConfig
 import com.biaruuu.biartube.Link
@@ -73,10 +79,18 @@ private fun SetupCard(link: Link) {
                 Muted("Biartube uses Shizuku to change system settings on your behalf.")
                 PrimaryButton("Grant permission") { ShizukuShell.requestPermission() }
             }
+            Link.FAILED -> {
+                Title("Could not connect")
+                Muted(ShizukuShell.detail.value)
+                Muted("Open Shizuku, stop it, start it again, then retry.")
+                PrimaryButton("Retry") { ShizukuShell.reconnect() }
+                GhostButton("Open Shizuku") { openShizuku(context) }
+            }
             else -> {
                 Title("Connecting to Shizuku")
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                GhostButton("Retry") { ShizukuShell.refresh() }
+                Muted("This takes up to 10 seconds.")
+                GhostButton("Retry") { ShizukuShell.reconnect() }
             }
         }
     }
@@ -117,7 +131,7 @@ fun HomeScreen(vm: MainViewModel, state: UiState, link: Link) {
             Panel {
                 Title("${Build.MANUFACTURER} ${Build.MODEL}")
                 Muted("Android ${Build.VERSION.RELEASE}")
-                PrimaryButton("Boost now", Modifier.fillMaxWidth(), link == Link.READY && !state.busy) { vm.boost() }
+                PrimaryButton("Boost now", Modifier.fillMaxWidth().testTag("boost"), link == Link.READY && !state.busy) { vm.boost() }
             }
         }
         item {
@@ -171,6 +185,19 @@ fun GamesScreen(vm: MainViewModel, state: UiState, link: Link) {
     val ready = link == Link.READY && !state.busy
     Page {
         item { SetupCard(link) }
+        item {
+            Panel {
+                Title("Render resolution")
+                Muted("Lower resolution means less GPU work, in every app. Restart an open game to apply.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(100 to "Native", 85 to "85%", 75 to "75%").forEach { (percent, label) ->
+                        val tag = Modifier.testTag("res:$percent")
+                        if (state.resolution == percent) PrimaryButton(label, tag) {}
+                        else GhostButton(label, tag, ready) { vm.setResolution(percent) }
+                    }
+                }
+            }
+        }
         item { SectionLabel("Your games") }
         if (games.isEmpty()) {
             item { Panel { Muted("No games detected. Use \"Add as game\" on an app below.") } }
@@ -180,7 +207,7 @@ fun GamesScreen(vm: MainViewModel, state: UiState, link: Link) {
             SectionLabel("Apps")
             Muted("Freeze apps so they cannot run while you play. Unfreeze them afterwards.")
             OutlinedTextField(
-                query, { query = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
+                query, { query = it }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("search"),
                 placeholder = { Text("Search apps") }, singleLine = true,
             )
         }
@@ -188,8 +215,8 @@ fun GamesScreen(vm: MainViewModel, state: UiState, link: Link) {
             Panel {
                 AppName(app)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GhostButton(if (app.frozen) "Unfreeze" else "Freeze", enabled = ready) { vm.setFrozen(app, !app.frozen) }
-                    GhostButton("Add as game") { vm.setGame(app.packageName, true) }
+                    GhostButton(if (app.frozen) "Unfreeze" else "Freeze", Modifier.testTag("freeze:" + app.packageName), ready) { vm.setFrozen(app, !app.frozen) }
+                    GhostButton("Add as game", Modifier.testTag("add:" + app.packageName)) { vm.setGame(app.packageName, true) }
                 }
             }
         }
@@ -198,8 +225,22 @@ fun GamesScreen(vm: MainViewModel, state: UiState, link: Link) {
 
 @Composable
 private fun AppName(app: AppItem) {
-    Text(app.label + if (app.frozen) "  (frozen)" else "", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Muted(app.packageName)
+    val context = LocalContext.current
+    val icon = remember(app.packageName) {
+        runCatching {
+            context.packageManager.getApplicationIcon(app.packageName).toBitmap(96, 96).asImageBitmap()
+        }.getOrNull()
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        icon?.let {
+            Image(it, null, Modifier.size(36.dp))
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(app.label + if (app.frozen) "  (frozen)" else "", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Muted(app.packageName)
+        }
+    }
 }
 
 @Composable
@@ -213,13 +254,13 @@ private fun GameCard(vm: MainViewModel, app: AppItem, ready: Boolean) {
                     Muted("Works only if the game and phone support Android Game Mode.")
                 }
                 Spacer(Modifier.width(8.dp))
-                Toggle(app.boosted, ready) { vm.setGameBoost(app, it) }
+                Toggle(app.boosted, ready, Modifier.testTag("mode:" + app.packageName)) { vm.setGameBoost(app, it) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton("Launch", enabled = !app.frozen) { vm.launchGame(app.packageName) }
-            if (app.frozen) GhostButton("Unfreeze", enabled = ready) { vm.setFrozen(app, false) }
-            else GhostButton("Remove") { vm.setGame(app.packageName, false) }
+            PrimaryButton("Launch", Modifier.testTag("launch:" + app.packageName), !app.frozen) { vm.launchGame(app.packageName) }
+            GhostButton(if (app.frozen) "Unfreeze" else "Freeze", Modifier.testTag("freeze:" + app.packageName), ready) { vm.setFrozen(app, !app.frozen) }
+            if (!app.frozen) GhostButton("Remove", Modifier.testTag("remove:" + app.packageName)) { vm.setGame(app.packageName, false) }
         }
     }
 }
@@ -242,7 +283,7 @@ fun SystemScreen(vm: MainViewModel, state: UiState, link: Link) {
                             Muted(tweak.description)
                         }
                         Spacer(Modifier.width(12.dp))
-                        Toggle(tweak.id in state.tweaksOn, ready) { on ->
+                        Toggle(tweak.id in state.tweaksOn, ready, Modifier.testTag("tweak:" + tweak.id)) { on ->
                             val warning = tweak.warning
                             if (on && warning != null) confirm = Confirm(tweak.title, warning) { vm.setTweak(tweak, true) }
                             else vm.setTweak(tweak, on)
@@ -263,7 +304,7 @@ fun SystemScreen(vm: MainViewModel, state: UiState, link: Link) {
             Panel(danger = true) {
                 Title("Reset everything")
                 Muted("Restores the original values of every setting Biartube changed, unfreezes apps and resets game modes. Do this before uninstalling.")
-                PrimaryButton("Reset", enabled = ready, destructive = true) { vm.resetAll() }
+                PrimaryButton("Reset", Modifier.testTag("reset"), ready, destructive = true) { vm.resetAll() }
             }
         }
     }
@@ -287,7 +328,7 @@ private fun Tool(title: String, description: String, button: String, enabled: Bo
                 Muted(description)
             }
             Spacer(Modifier.width(12.dp))
-            GhostButton(button, enabled = enabled, onClick = onClick)
+            GhostButton(button, Modifier.testTag("tool:$button"), enabled, onClick)
         }
     }
 }
@@ -300,6 +341,13 @@ fun AboutScreen(vm: MainViewModel, state: UiState) {
                 Title("Biartube ${BuildConfig.VERSION_NAME}")
                 Muted("Free, no ads, no tracking. Uses Shizuku, no root.")
                 Muted("Tweaks can reduce background load and stutter. They cannot make the hardware faster, and results differ between phones.")
+            }
+        }
+        item {
+            Panel {
+                Title("Connection")
+                Muted(ShizukuShell.detail.collectAsState().value)
+                GhostButton("Reconnect", Modifier.testTag("reconnect")) { ShizukuShell.reconnect() }
             }
         }
         item {

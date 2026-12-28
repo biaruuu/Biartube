@@ -4,6 +4,9 @@ No-root game tune-up app for Android 10+, powered by [Shizuku](https://shizuku.r
 
 Download the APK from [Releases](../../releases).
 
+Some phones never start the Shizuku helper service. Biartube then runs commands through a Shizuku
+remote process (compatibility mode). The About screen shows which one is in use.
+
 ## Use
 1. Install Shizuku and start it. On Android 11+ you can use Wireless debugging; repeat after each reboot.
 2. Open Biartube and grant the permission.
@@ -17,7 +20,8 @@ Tweaks reduce background load and stutter; they cannot make hardware faster. Som
 - Rust: parsers for system output (`rust/`)
 
 ## Build
-GitHub Actions builds, tests on an emulator with Shizuku and publishes the release (`.github/workflows/build.yml`).
+GitHub Actions builds and tests on an emulator with Shizuku (`.github/workflows/build.yml`).
+A release is published only when you start the workflow by hand.
 
 To keep one signing key across releases (needed to update without reinstalling), create a keystore and add the
 repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD` and `KEY_ALIAS`.
