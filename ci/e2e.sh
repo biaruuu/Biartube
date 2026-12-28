@@ -30,7 +30,7 @@ for attempt in 1 2 3 4; do
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   sleep 12
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  adb shell grep -q '● Ready' /sdcard/ui.xml
+  adb exec-out cat /sdcard/ui.xml | grep -q 'Ready"'
   echo "cold start $attempt: ready" | tee -a "$OUT/instrument.txt"
 done
 
